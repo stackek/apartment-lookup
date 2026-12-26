@@ -160,6 +160,9 @@ export function mapOlxAd(raw: OlxRawAd): Listing | null {
   const area = numericValue(params.get('m')?.normalizedValue ?? params.get('m')?.value);
   const rooms = olxRooms(params.get('rooms'));
   const floor = olxFloorLabel(params.get('floor_select'));
+  const rentParam = params.get('rent');
+  const rentPriceRaw = numericValue(rentParam?.normalizedValue ?? rentParam?.value);
+  const structuredRent = rentPriceRaw != null && rentPriceRaw > 0 ? round2(rentPriceRaw) : null;
   if (!isLikelyApartment(title, area, basePrice)) return null;
   const furniture = params.get('furniture')?.value ?? null;
   const parking = params.get('parking')?.value ?? null;
@@ -180,7 +183,7 @@ export function mapOlxAd(raw: OlxRawAd): Listing | null {
   const contactName = raw.contact?.name || raw.user?.name || raw.user?.company_name || null;
   const phones = extractPhones(`${title}\n${description}`);
   const emails = extractEmails(description);
-  const price = parsePriceBreakdown({ basePrice: round2(basePrice), description, plain: true });
+  const price = parsePriceBreakdown({ basePrice: round2(basePrice), description, structuredRent, structuredSource: 'olx', plain: true });
   const address = extractAddress({ title, description, city, district, region });
 
   const highlights: string[] = [];
@@ -200,7 +203,7 @@ export function mapOlxAd(raw: OlxRawAd): Listing | null {
     offers: [{ source: 'olx', id, url }],
     description,
     basePrice: round2(basePrice),
-    rentPrice: null,
+    rentPrice: structuredRent,
     currency: 'PLN',
     price,
     area,

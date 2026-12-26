@@ -899,8 +899,10 @@ function findDescriptionBase(sentences: string[]): number | null {
 export interface BreakdownInput {
   basePrice: number;
   description: string | null | undefined;
-  /** structured monthly extra from Otodom ("Czynsz administracyjny") */
+  /** structured monthly extra from the portal ("Czynsz administracyjny" / OLX "Czynsz (dodatkowo)") */
   structuredRent?: number | null;
+  /** portal that supplied structuredRent, used in explanatory notes */
+  structuredSource?: 'olx' | 'otodom';
   /** true when description is already plain text */
   plain?: boolean;
 }
@@ -910,6 +912,7 @@ export function parsePriceBreakdown(input: BreakdownInput): PriceBreakdown {
   const plain = input.plain ? (input.description ?? '') : htmlToText(input.description);
   const sentences = toSentences(plain);
   const normalizedAll = norm(plain);
+  const structuredSourceName = input.structuredSource === 'olx' ? 'OLX' : 'Otodom';
 
   const allInclusive = detectAllInclusive(normalizedAll);
   const adminIncluded = !allInclusive && detectAdminIncluded(normalizedAll);
@@ -939,7 +942,7 @@ export function parsePriceBreakdown(input: BreakdownInput): PriceBreakdown {
       variable: [],
       allInclusive: false,
       status: 'itemized',
-      notes: ['Opis sugeruje, że opłaty są w cenie, ale dane Otodom podają dodatkowy czynsz — przyjęto dane Otodom.'],
+      notes: [`Opis sugeruje, że opłaty są w cenie, ale dane ${structuredSourceName} podają dodatkowy czynsz — przyjęto dane ${structuredSourceName}.`],
       hasStructuredRent: true
     };
   }
@@ -1029,12 +1032,12 @@ export function parsePriceBreakdown(input: BreakdownInput): PriceBreakdown {
       const descAdminSum = round2(descAdmin.reduce((s, e) => s + e.amount, 0));
       if (Math.abs(descAdminSum - structuredRent) > Math.max(2, structuredRent * 0.02)) {
         notes.push(
-          `Opis podaje inne opłaty administracyjne (${formatAmountForNote(descAdminSum)} zł) niż dane Otodom (${formatAmountForNote(structuredRent)} zł); przyjęto dane Otodom.`
+          `Opis podaje inne opłaty administracyjne (${formatAmountForNote(descAdminSum)} zł) niż dane ${structuredSourceName} (${formatAmountForNote(structuredRent)} zł); przyjęto dane ${structuredSourceName}.`
         );
       }
     }
     const others = descExtras.filter((e) => e.key !== 'admin');
-    // "Opłaty dodatkowe: 1700 zł" in description often duplicates Otodom's structured rent.
+    // "Opłaty dodatkowe: 1700 zł" in description often duplicates the structured rent.
     const dedupedOthers = others.filter((e) => !(e.key === 'other' && Math.abs(e.amount - structuredRent) <= 1));
     extras = [admin, ...dedupedOthers];
   } else {

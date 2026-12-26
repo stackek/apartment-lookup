@@ -41,6 +41,18 @@ describe('parsePriceBreakdown – inclusive offers', () => {
     expect(r.extras).toHaveLength(1);
     expect(r.notes.join(' ')).toContain('Otodom');
   });
+
+  it('names OLX in notes when structured rent comes from OLX', () => {
+    const r = parsePriceBreakdown({
+      basePrice: 2000,
+      description: 'Wszystkie opłaty w cenie.',
+      structuredRent: 800,
+      structuredSource: 'olx'
+    });
+    expect(r.total).toBe(2800);
+    expect(r.notes.join(' ')).toContain('OLX');
+    expect(r.notes.join(' ')).not.toContain('Otodom');
+  });
 });
 
 describe('parsePriceBreakdown – OLX examples', () => {

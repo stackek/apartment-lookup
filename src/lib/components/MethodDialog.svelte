@@ -26,11 +26,11 @@
   const rules = [
     {
       title: 'Baza to cena najmu z ogłoszenia',
-      text: 'Bierzemy cenę z pola oferty. Na Otodom to „cena”, a nie dodatkowy czynsz — ten dodajemy osobno.'
+      text: 'Bierzemy cenę z pola oferty. Na Otodom to „cena”, a dodatkowy czynsz to osobne pole `rent`. Na OLX dodatkowy czynsz to parametr „Czynsz (dodatkowo)” — dodajemy go osobno.'
     },
     {
       title: 'Dodajemy składniki z opisu i danych portalu',
-      text: 'Czynsz administracyjny, opłaty eksploatacyjne, media, internet, parking. Jeśli ten sam składnik jest w danych Otodom i w opisie, liczymy go tylko raz.'
+      text: 'Czynsz administracyjny, opłaty eksploatacyjne, media, internet, parking. Jeśli ten sam składnik jest w danych portalu i w opisie, liczymy go tylko raz.'
     },
     {
       title: 'Pomijamy koszty jednorazowe i opcjonalne',
