@@ -6,7 +6,7 @@
   import { applyFiltersAndSort, clearFilterOptions } from '../listing-utils';
   import { runSearch } from '../aggregate';
   import { rememberListings } from '../registry';
-  import { isAbortError } from '../transport';
+  import { isAbortError, sourceErrorDetails } from '../transport';
   import { formatNumber, pluralPL } from '../format';
   import SearchControls from './SearchControls.svelte';
   import FilterDialog from './FilterDialog.svelte';
@@ -31,6 +31,7 @@
   let loading = $state(false);
   let progress = $state<SearchProgress | null>(null);
   let error = $state<string | null>(null);
+  let errorDetails = $state<string[]>([]);
   let filterOpen = $state(false);
   let mapOpen = $state(false);
   let focusRequest = $state<FocusRequest | null>(null);
@@ -91,6 +92,7 @@
 
     loading = true;
     error = null;
+    errorDetails = [];
     outcome = null;
     progress = { stage: 'sources', message: 'Łączymy OLX i Otodom…' };
 
@@ -107,11 +109,13 @@
       loading = false;
       progress = null;
       error = null;
+      errorDetails = [];
     } catch (e) {
       if (seq !== requestSeq || ctrl.signal.aborted || isAbortError(e)) return;
       loading = false;
       progress = null;
       error = e instanceof Error && e.message ? e.message : 'Nie udało się pobrać ofert. Spróbuj ponownie.';
+      errorDetails = sourceErrorDetails(e);
     }
   }
 
@@ -281,6 +285,15 @@
         <Icon name="alert" size={19} />
         <div class="banner__body">
           {error}
+          {#if errorDetails.length}
+            <InfoTip label="Szczegóły błędu" size={17}>
+              <ul class="tip-list">
+                {#each errorDetails as detail}
+                  <li style="overflow-wrap:anywhere">{detail}</li>
+                {/each}
+              </ul>
+            </InfoTip>
+          {/if}
           <div class="banner__actions">
             <button class="btn btn--sm btn--outline" type="button" onclick={retry}>Spróbuj ponownie</button>
           </div>
@@ -310,6 +323,15 @@
           <div class="banner__body">
             <strong>Dane demonstracyjne.</strong>
             {outcome.warnings[0] ?? 'Źródła są chwilowo niedostępne.'}
+            {#if outcome.warningDetails?.[0]?.length}
+              <InfoTip label="Szczegóły błędu źródeł" size={17}>
+                <ul class="tip-list">
+                  {#each outcome.warningDetails[0] as detail}
+                    <li style="overflow-wrap:anywhere">{detail}</li>
+                  {/each}
+                </ul>
+              </InfoTip>
+            {/if}
             <div class="banner__actions">
               <button class="btn btn--sm btn--outline" type="button" onclick={retry}>
                 <Icon name="refresh" size={16} /> Spróbuj ponownie
@@ -318,11 +340,20 @@
           </div>
         </div>
       {:else if outcome.warnings.length > 0}
-        {#each outcome.warnings as warning (warning)}
+        {#each outcome.warnings as warning, warningIndex (warning)}
           <div class="banner banner--warning" role="status">
             <Icon name="alert" size={19} />
             <div class="banner__body">
               {warning}
+              {#if outcome.warningDetails?.[warningIndex]?.length}
+                <InfoTip label="Szczegóły błędu" size={17}>
+                  <ul class="tip-list">
+                    {#each outcome.warningDetails[warningIndex] as detail}
+                      <li style="overflow-wrap:anywhere">{detail}</li>
+                    {/each}
+                  </ul>
+                </InfoTip>
+              {/if}
               <div class="banner__actions">
                 <button class="btn btn--sm btn--outline" type="button" onclick={retry}>
                   <Icon name="refresh" size={16} /> Ponów próbę
@@ -423,7 +454,18 @@
           <div class="state-card card">
             <div class="state-icon state-icon--error"><Icon name="alert" size={28} /></div>
             <h3>Nie udało się pobrać ofert</h3>
-            <p>{error}</p>
+            <p>
+              {error}
+              {#if errorDetails.length}
+                <InfoTip label="Szczegóły błędu" size={17}>
+                  <ul class="tip-list">
+                    {#each errorDetails as detail}
+                      <li style="overflow-wrap:anywhere">{detail}</li>
+                    {/each}
+                  </ul>
+                </InfoTip>
+              {/if}
+            </p>
             <div class="state-actions">
               <button class="btn btn--filled" type="button" onclick={retry}>
                 <Icon name="refresh" size={18} /> Spróbuj ponownie

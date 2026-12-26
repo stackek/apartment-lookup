@@ -8,7 +8,7 @@
   import { buildCleanOfferHash, absoluteUrlForHash } from '../router';
   import { fetchOlxDetail } from '../olx';
   import { fetchOtodomOfferByUrl } from '../otodom';
-  import { describeSourceError, isAbortError } from '../transport';
+  import { describeSourceError, isAbortError, sourceErrorDetails } from '../transport';
   import { findListing, rememberListing } from '../registry';
   import { getDemoListings } from '../demo';
   import { galleryFull, galleryThumb } from '../images';
@@ -33,6 +33,7 @@
   let loading = $state(false);
   let refreshing = $state(false);
   let error = $state<string | null>(null);
+  let errorDetails = $state<string[]>([]);
   let showAllPhotos = $state(false);
   let photoIndex = $state(0);
   let descExpanded = $state(false);
@@ -182,11 +183,13 @@
 
     if (!route.url) {
       error = 'Ten link nie zawiera adresu oryginalnego ogłoszenia. Otwórz ofertę ponownie z wyników wyszukiwania.';
+      errorDetails = [`Brak parametru u w adresie oferty (${route.source}/${route.id}).`];
       return;
     }
 
     loading = true;
     error = null;
+    errorDetails = [];
     ctrl = new AbortController();
     try {
       const res =
@@ -195,9 +198,11 @@
           : await fetchOtodomOfferByUrl(route.url, ctrl.signal);
       listing = res.listing;
       rememberListing(res.listing);
+      errorDetails = [];
     } catch (e) {
       if (isAbortError(e)) return;
       error = describeSourceError(e) || 'Nie udało się pobrać szczegółów oferty.';
+      errorDetails = sourceErrorDetails(e);
     } finally {
       loading = false;
     }
@@ -264,7 +269,18 @@
     <div class="offer-error card" role="alert">
       <div class="offer-error__icon"><Icon name="alert" size={28} /></div>
       <h1>Nie udało się wczytać tej oferty</h1>
-      <p>{error ?? 'Ogłoszenie mogło zostać usunięte albo portal chwilowo nie odpowiada.'}</p>
+      <p>
+        {error ?? 'Ogłoszenie mogło zostać usunięte albo portal chwilowo nie odpowiada.'}
+        {#if errorDetails.length}
+          <InfoTip label="Szczegóły błędu" size={17}>
+            <ul class="tip-list">
+              {#each errorDetails as detail}
+                <li style="overflow-wrap:anywhere">{detail}</li>
+              {/each}
+            </ul>
+          </InfoTip>
+        {/if}
+      </p>
       <div class="offer-error__actions">
         {#if route.url}
           <a

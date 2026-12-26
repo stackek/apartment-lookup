@@ -145,6 +145,7 @@ export interface SourceStatus {
   totalAvailable?: number;
   totalPages?: number;
   error?: string;
+  errorDetails?: string[];
   relay?: string;
 }
 
@@ -157,6 +158,8 @@ export interface SearchOutcome {
   crossListedMerged: number;
   sourceStatus: SourceStatus[];
   warnings: string[];
+  /** Parallel to warnings: full error attempts / diagnostics for the `(i)` tooltip. */
+  warningDetails?: string[][];
   isDemo: boolean;
   hasMore: boolean;
   detailsFailed: number;

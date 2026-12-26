@@ -5,7 +5,10 @@ import { parsePriceBreakdown } from './cost';
 import { extractAddress } from './address';
 import { extractEmails, extractPhones, hasMaskedPhone } from './contacts';
 import { round2 } from './format';
-import { fetchOlxHtml } from './transport';
+import { SourceFetchError, fetchOlxHtml } from './transport';
+import { extractOlxState, olxStateDiagnostics } from './olx-state';
+
+export { extractOlxState };
 
 /* ------------------------------- URL builder ------------------------------ */
 
@@ -82,11 +85,12 @@ export interface OlxRawAd {
   [key: string]: unknown;
 }
 
-export function extractOlxState(html: string): any {
-  const m = /window\.__PRERENDERED_STATE__\s*=\s*("(?:\\.|[^"\\])*")\s*;/.exec(html);
-  if (!m) throw new Error('Nie znaleziono danych OLX w odpowiedzi.');
-  const jsonString = JSON.parse(m[1]) as string;
-  return JSON.parse(jsonString);
+function parseOlxState(html: string): any {
+  try {
+    return extractOlxState(html);
+  } catch (e) {
+    throw new SourceFetchError('olx', 'Nie znaleziono danych OLX w odpowiedzi.', olxStateDiagnostics(html));
+  }
 }
 
 function numericValue(v: unknown): number | null {
@@ -245,9 +249,11 @@ export interface OlxParsedSearch {
 }
 
 export function parseOlxSearchHtml(html: string): OlxParsedSearch {
-  const state = extractOlxState(html);
+  const state = parseOlxState(html);
   const listingNode = state?.listing?.listing;
-  if (!listingNode || !Array.isArray(listingNode.ads)) throw new Error('Nieoczekiwana struktura danych OLX.');
+  if (!listingNode || !Array.isArray(listingNode.ads)) {
+    throw new SourceFetchError('olx', 'Nieoczekiwana struktura danych OLX.', olxStateDiagnostics(html));
+  }
   const ads = listingNode.ads as OlxRawAd[];
   const promoted = new Set<number>(Array.isArray(listingNode.metaData?.promoted) ? listingNode.metaData.promoted : []);
   let promotedCount = 0;
@@ -272,9 +278,9 @@ export function parseOlxSearchHtml(html: string): OlxParsedSearch {
 }
 
 export function parseOlxDetailHtml(html: string): Listing {
-  const state = extractOlxState(html);
+  const state = parseOlxState(html);
   const ad = state?.ad?.ad as OlxRawAd | undefined;
-  if (!ad) throw new Error('Nie znaleziono szczegółów oferty OLX.');
+  if (!ad) throw new SourceFetchError('olx', 'Nie znaleziono szczegółów oferty OLX.', olxStateDiagnostics(html));
   const mapped = mapOlxAd(ad);
   if (!mapped) throw new Error('Oferta OLX jest niedostępna lub nie ma ceny.');
   return mapped;
@@ -288,11 +294,21 @@ export async function fetchOlxSearchPage(
 ): Promise<OlxParsedSearch & { relayId: string }> {
   const url = buildOlxSearchUrl(filters, page, city);
   const { text, relayId } = await fetchOlxHtml(url, signal);
-  return { ...parseOlxSearchHtml(text), relayId };
+  try {
+    return { ...parseOlxSearchHtml(text), relayId };
+  } catch (e) {
+    if (e instanceof SourceFetchError) e.attempts.unshift(`Pobrano przez: ${relayId}`);
+    throw e;
+  }
 }
 
 export async function fetchOlxDetail(url: string, signal?: AbortSignal): Promise<{ listing: Listing; relayId: string }> {
   const canonical = canonicalOfferUrl(url);
   const { text, relayId } = await fetchOlxHtml(canonical, signal);
-  return { listing: parseOlxDetailHtml(text), relayId };
+  try {
+    return { listing: parseOlxDetailHtml(text), relayId };
+  } catch (e) {
+    if (e instanceof SourceFetchError) e.attempts.unshift(`Pobrano przez: ${relayId}`);
+    throw e;
+  }
 }

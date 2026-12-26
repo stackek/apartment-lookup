@@ -9,7 +9,7 @@ import {
   type OtodomParsedSearch,
   type OtodomSearchItem
 } from './otodom';
-import { describeSourceError, isAbortError, mapLimit } from './transport';
+import { describeSourceError, isAbortError, mapLimit, sourceErrorDetails } from './transport';
 import { mergeCrossListed } from './listing-utils';
 import { getDemoListings } from './demo';
 import { pluralPL } from './format';
@@ -192,7 +192,7 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
         .catch((e) => {
           if (isAbortError(e) || signal?.aborted) throw e;
           const msg = describeSourceError(e);
-          olxStatus = { source: 'olx', state: 'error', count: 0, error: msg };
+          olxStatus = { source: 'olx', state: 'error', count: 0, error: msg, errorDetails: sourceErrorDetails(e) };
           updateDraft('olx', { state: 'error', message: msg, count: 0 });
           emit({ stage: 'sources', message: 'OLX nie odpowiedział. Próbujemy jeszcze Otodom…', sources: draft });
           return null;
@@ -221,7 +221,7 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
         .catch((e) => {
           if (isAbortError(e) || signal?.aborted) throw e;
           const msg = describeSourceError(e);
-          otoStatus = { source: 'otodom', state: 'error', count: 0, error: msg };
+          otoStatus = { source: 'otodom', state: 'error', count: 0, error: msg, errorDetails: sourceErrorDetails(e) };
           updateDraft('otodom', { state: 'error', message: msg, count: 0 });
           emit({ stage: 'sources', message: 'Otodom nie odpowiedział. Próbujemy jeszcze OLX…', sources: draft });
           return null;
@@ -243,6 +243,10 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
     const merged = mergeCrossListed(demoRaw);
     const demoStatus: InternalStatus = { source: 'demo', state: 'ok', count: merged.listings.length };
     const warnings = ['Źródła chwilowo niedostępne — pokazujemy dane demonstracyjne. Spróbuj ponownie za chwilę.'];
+    const demoDetails = statuses.flatMap((s) => [
+      `${s.source === 'olx' ? 'OLX' : 'Otodom'}: ${s.error ?? 'błąd sieci'}`,
+      ...(s.errorDetails ?? [])
+    ]);
     emit({ stage: 'done', message: 'Dane demonstracyjne', sources: draft });
     return {
       candidates: merged.listings,
@@ -252,6 +256,7 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
       crossListedMerged: merged.mergedCount,
       sourceStatus: [...statuses, demoStatus],
       warnings,
+      warningDetails: [demoDetails],
       isDemo: true,
       hasMore: false,
       detailsFailed: 0,
@@ -307,16 +312,19 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
   const detailsFailedClamped = detailsFailed;
 
   const warnings: string[] = [];
+  const warningDetails: string[][] = [];
   const okLabels = [olxRes ? 'OLX' : null, otoRes ? 'Otodom' : null].filter(Boolean).join(' i ');
   for (const s of statuses) {
     if (s.state === 'error') {
       warnings.push(`${s.source === 'olx' ? 'OLX' : 'Otodom'} nie odpowiedział — pokazujemy wyniki tylko z ${okLabels}. (${s.error ?? 'błąd sieci'})`);
+      warningDetails.push(s.errorDetails ?? [s.error ?? 'błąd sieci']);
     }
   }
   if (detailsFailed > 0) {
     warnings.push(
       `Nie udało się pobrać opisu ${detailsFailed} ${pluralPL(detailsFailed, 'oferty', 'ofert', 'ofert')} Otodom — ich cena może być niepełna.`
     );
+    warningDetails.push([`Nie udało się pobrać opisów ${detailsFailed} ofert Otodom przez przekaźnik CORS.`]);
   }
 
   const hasMore = false;
@@ -333,6 +341,7 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
     crossListedMerged: merged.mergedCount,
     sourceStatus: statuses,
     warnings,
+    warningDetails,
     isDemo: false,
     hasMore,
     detailsFailed: detailsFailedClamped,

@@ -9,6 +9,8 @@
  *   `VITE_RELAYS="https://my-relay.example/?url={urlEncoded}"`.
  */
 
+import { extractOlxState, olxStateDiagnostics } from './olx-state';
+
 export interface RelayTemplate {
   id: string;
   template: string;
@@ -93,8 +95,11 @@ async function fetchWithTimeout(
 }
 
 function shortError(e: unknown): string {
-  if (e instanceof Error) return e.message.slice(0, 160) || e.name;
-  return String(e).slice(0, 160);
+  if (e instanceof Error) {
+    const message = e.message.slice(0, 240);
+    return message ? `${e.name}: ${message}` : e.name;
+  }
+  return String(e).slice(0, 240);
 }
 
 async function fetchViaRelays(
@@ -111,12 +116,12 @@ async function fetchViaRelays(
         timeoutMs: opts.timeoutMs ?? 12000
       });
       if (!res.ok) {
-        attempts.push(`${relay.id}: HTTP ${res.status}`);
+        attempts.push(`${relay.id}: HTTP ${res.status} ${res.statusText ?? ''}`.trim());
         continue;
       }
       const text = await res.text();
       if (!validate(text)) {
-        attempts.push(`${relay.id}: nieoczekiwana odpowiedź`);
+        attempts.push(`${relay.id}: nieoczekiwana odpowiedź (${text.length} B)`);
         continue;
       }
       return { text, relayId: relay.id };
@@ -129,7 +134,12 @@ async function fetchViaRelays(
 }
 
 export function isValidOlxHtml(text: string): boolean {
-  return text.includes('__PRERENDERED_STATE__');
+  try {
+    extractOlxState(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isValidOtodomHtml(text: string): boolean {
@@ -184,13 +194,19 @@ export async function fetchOlxHtml(url: string, signal?: AbortSignal, timeoutMs 
       if (res.ok) {
         const text = await res.text();
         if (isValidOlxHtml(text)) return { text, relayId: 'direct' };
-        attempts.push(`${target.label}: nieoczekiwana odpowiedź (${text.length} B)`);
+        const details = olxStateDiagnostics(text).slice(0, 2).join('; ');
+        attempts.push(
+          `${target.label} (${target.url}): nieoczekiwana odpowiedź ${res.status} (${text.length} B, ${details})`
+        );
       } else {
-        attempts.push(`${target.label}: HTTP ${res.status}`);
+        const type = res.headers?.get?.('content-type') ?? '';
+        attempts.push(
+          `${target.label} (${target.url}): HTTP ${res.status} ${res.statusText ?? ''}${type ? `, ${type}` : ''}`.trim()
+        );
       }
     } catch (e) {
       if (signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
-      attempts.push(`${target.label}: ${shortError(e)}`);
+      attempts.push(`${target.label} (${target.url}, timeout ${target.timeoutMs} ms): ${shortError(e)}`);
     }
   }
   // Fallback for networks/browsers where the direct OLX request is blocked.
@@ -216,14 +232,24 @@ export async function fetchOtodomHtml(url: string, signal?: AbortSignal, timeout
   }
 }
 
-/** Human-friendly error description for banners. */
+/** Concise human-friendly error description for banners. Full attempts live in sourceErrorDetails(). */
 export function describeSourceError(e: unknown): string {
-  if (e instanceof SourceFetchError) {
-    if (e.attempts.length) return `${e.message} (${e.attempts.slice(0, 2).join('; ')})`;
-    return e.message;
-  }
+  if (e instanceof SourceFetchError) return e.message;
   if (e instanceof Error) return e.message;
   return 'Nieznany błąd sieci.';
+}
+
+/** All useful details for the `(i)` tooltip: attempt URLs, HTTP statuses, timeouts, parser diagnostics. */
+export function sourceErrorDetails(e: unknown): string[] {
+  if (e instanceof SourceFetchError) {
+    const details = [`Źródło: ${e.source === 'olx' ? 'OLX' : 'Otodom'}`, `Błąd: ${e.message}`];
+    details.push(...e.attempts);
+    return details;
+  }
+  if (e instanceof Error) {
+    return [`Typ: ${e.name}`, `Błąd: ${e.message || '(brak komunikatu)'}`];
+  }
+  return [`Nieznany błąd: ${String(e).slice(0, 300)}`];
 }
 
 export function isAbortError(e: unknown): boolean {
