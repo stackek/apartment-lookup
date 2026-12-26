@@ -35,7 +35,7 @@ Polish UI. The name means “key”; the tagline is “wynajem bez ściemy” (r
 
 | Source | Transport | Notes |
 | --- | --- | --- |
-| OLX listing/detail HTML | Direct browser `fetch` (OLX sends `Access-Control-Allow-Origin: *`), CORS relay only as fallback if direct fetch is blocked | No backend, no cookies, no referrer |
+| OLX listing/detail HTML | Direct browser `fetch` (OLX sends `Access-Control-Allow-Origin: *`), CORS relay only as fallback if direct fetch is blocked; mobile clients request `m.olx.pl` directly because OLX redirects `www.olx.pl` there without CORS headers on the 302 | No backend, no cookies, no referrer |
 | Otodom listing/detail HTML | Public CORS relay (`proxy.cors.dev`, fallback `www.codetabs.app`) | Otodom sends no CORS headers, so a static page cannot read it directly |
 | Addresses / geocoding | Data supplied by the portals & regex extraction from the description; predefined cities carry their own centres | Custom towns are geocoded on demand through OpenStreetMap Nominatim (`nominatim.openstreetmap.org`), cached locally for 30 days; predefined cities never call a geocoder |
 | Map tiles | **OpenStreetMap standard tiles** `https://tile.openstreetmap.org/{z}/{x}/{y}.png` by default | No API key. Policy-compliant referrer: tile images set `referrerPolicy = 'origin'`, which overrides the page-wide no-referrer meta and sends only the site origin (`https://user.github.io`). Tiles load automatically with the map. For heavier traffic set `VITE_TILE_URL` to another open tile server or your own. |
@@ -200,7 +200,7 @@ DESIGN.md                     design system, responsive/focus/reduced-motion/the
 ## Known limits
 
 - Otodom detail pages are fetched through public relays; rate limits or outages degrade gracefully (warning banner, partial data with “brak opisu — cena może być niepełna”, or explicit demo fallback if both sources fail).
-- At most 5 source pages per search are loaded (OLX ≈ 40 ads/page, Otodom 24/page). “Wczytaj więcej ofert” loads and recalculates the next page.
+- At most 5 source pages per search are loaded (OLX ≈ 40 ads/page on desktop, ≈ 13 on mobile `m.olx.pl`; Otodom 24/page). “Wczytaj więcej ofert” loads and recalculates the next page.
 - Keyword search (`q`) is passed to OLX; Otodom's embedded search URL has no keyword parameter, so Otodom results are filtered client-side over the fetched pages (load more pages to widen the pool).
 - Apartment-only filtering is heuristic. It removes obvious storage/parking/room/hostel/short-term/worker-housing ads and per-person prices, but it cannot judge every creative description.
 - Custom towns rely on Nominatim geocoding and best-effort portal paths (OLX slug; Otodom region/county/municipality/town path). An unusual town name, village path or geocoder outage may yield fewer results or empty radius filtering with a warning; predefined cities are unaffected.

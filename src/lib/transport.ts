@@ -142,11 +142,38 @@ export interface FetchResult {
   relayId: string;
 }
 
+/**
+ * OLX redirects mobile browsers from www.olx.pl to m.olx.pl. That 302 response has no
+ * CORS headers, so iOS Safari rejects the cross-origin redirect. Requesting m.olx.pl
+ * directly (same page state, ACAO: *) avoids the redirect.
+ */
+export function olxMobileUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/.test(parsed.protocol)) return null;
+    if (parsed.hostname === 'm.olx.pl') return null;
+    if (!/(?:^|\.)olx\.pl$/i.test(parsed.hostname)) return null;
+    parsed.hostname = 'm.olx.pl';
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function isMobileOlxClient(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod|Android|Mobi/i.test(ua)) return true;
+  // iPadOS can report a desktop Mac user agent while still having touch points.
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
+}
+
 /** Fetch an OLX page: direct browser fetch first, CORS relays only as fallback. */
 export async function fetchOlxHtml(url: string, signal?: AbortSignal, timeoutMs = 14000): Promise<FetchResult> {
   const attempts: string[] = [];
+  const directUrl = isMobileOlxClient() ? olxMobileUrl(url) ?? url : url;
   try {
-    const res = await fetchWithTimeout(url, { signal, timeoutMs });
+    const res = await fetchWithTimeout(directUrl, { signal, timeoutMs });
     if (res.ok) {
       const text = await res.text();
       if (isValidOlxHtml(text)) return { text, relayId: 'direct' };

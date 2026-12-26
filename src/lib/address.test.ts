@@ -31,6 +31,7 @@ describe('address', () => {
     expect(normalizeStreet('ul. Łucka')).toBe('ul. Łucka');
     expect(normalizeStreet('ulica Meander 2c')).toBe('ul. Meander 2C');
     expect(normalizeStreet('AL. Jerozolimskie 12/3')).toBe('al. Jerozolimskie 12/3');
+    expect(normalizeStreet('ul.Sołtysowickiej')).toBe('ul. Sołtysowickiej');
   });
 
   it('uses structured street and derives number from description', () => {
@@ -70,6 +71,19 @@ describe('address', () => {
     expect(a.street).toBe('ul. Kwiatowej');
     expect(a.precision).toBe('approx');
     expect(a.display).toBe('ul. Kwiatowej, Bemowo, Warszawa');
+  });
+
+  it('extracts street when ul. has no whitespace before the name', () => {
+    const a = extractAddress({
+      title: 'Kawalerka Wrocław',
+      description: 'Lokalizacja Wrocław boczna ul.Sołtysowickiej',
+      city: 'Wrocław',
+      district: null
+    });
+    expect(a.street).toBe('ul. Sołtysowickiej');
+    expect(a.precision).toBe('approx');
+    expect(a.source).toBe('description');
+    expect(a.display).toBe('ul. Sołtysowickiej, Wrocław');
   });
 
   it('falls back to district/city when no street is found', () => {

@@ -22,7 +22,7 @@ const STREET_PREFIX: Record<string, string> = {
 };
 
 const STREET_RE =
-  /\b(ul(?:ica|icy|\.)?|al(?:eja|eje|\.)?|pl(?:ac|acu|\.)?|os(?:iedle|\.)?|rondo|bulwar\w*)\s+([A-ZĄĆĘŁŃÓŚŹŻ](?:[\p{L}'’-]+|\.)(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ][\p{L}'’.-]*){0,2})(?:\s+(\d{1,4}[A-Za-z]?(?:\s*\/\s*\d{1,3}[A-Za-z]?)?))?/gu;
+  /\b(ul(?:ica|icy)?|al(?:eja|eje|alei)?|pl(?:ac|acu)?|os(?:iedle|iedlu)?|rondo|bulwar\w*)(?:\.\s*|\s+)([A-ZĄĆĘŁŃÓŚŹŻ](?:[\p{L}'’-]+|\.)(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ][\p{L}'’.-]*){0,2})(?:\s+(\d{1,4}[A-Za-z]?(?:\s*\/\s*\d{1,3}[A-Za-z]?)?))?/gu;
 
 const LOCATION_HINT_RE =
   /(?:przy|położon\w*|zlokalizowan\w*|znajduje\s+się|mieści\s+się|adres|wynajm\w*|lokalizacja|okolice)/gi;
