@@ -1,0 +1,218 @@
+/**
+ * Network transport for the static app.
+ *
+ * - OLX sends `Access-Control-Allow-Origin: *` on listing pages, so the browser
+ *   fetches it directly (no backend, no cookies, no referrer).
+ * - Otodom does not send CORS headers. A static GitHub Pages site cannot read
+ *   its responses directly, so public CORS relays are used as a transport-only
+ *   fallback. They are configurable at build time with VITE_RELAYS, e.g.
+ *   `VITE_RELAYS="https://my-relay.example/?url={urlEncoded}"`.
+ */
+
+export interface RelayTemplate {
+  id: string;
+  template: string;
+}
+
+export const DEFAULT_RELAYS: RelayTemplate[] = [
+  { id: 'cors.dev', template: 'https://proxy.cors.dev/{url}' },
+  { id: 'codetabs.app', template: 'https://www.codetabs.app/v1/proxy?quest={urlEncoded}' }
+];
+
+function parseRelayTemplates(raw: string | undefined): RelayTemplate[] {
+  if (!raw || !raw.trim()) return DEFAULT_RELAYS;
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((template, index) => {
+      let id = `relay-${index + 1}`;
+      try {
+        const sample = template.replace('{urlEncoded}', 'https%3A%2F%2Fexample.com').replace('{url}', 'https://example.com');
+        id = new URL(sample).hostname;
+      } catch {
+        /* keep fallback id */
+      }
+      return { id, template };
+    });
+}
+
+export const RELAYS: RelayTemplate[] = parseRelayTemplates(import.meta.env.VITE_RELAYS as string | undefined);
+
+export function relayUrl(relay: RelayTemplate, target: string): string {
+  if (relay.template.includes('{urlEncoded}')) {
+    return relay.template.replaceAll('{urlEncoded}', encodeURIComponent(target));
+  }
+  return relay.template.replaceAll('{url}', target);
+}
+
+export class SourceFetchError extends Error {
+  source: 'olx' | 'otodom';
+  attempts: string[];
+  constructor(source: 'olx' | 'otodom', message: string, attempts: string[] = []) {
+    super(message);
+    this.name = 'SourceFetchError';
+    this.source = source;
+    this.attempts = attempts;
+  }
+}
+
+function isAbort(e: unknown): boolean {
+  return e instanceof DOMException && e.name === 'AbortError' || (typeof e === 'object' && e !== null && (e as { name?: string }).name === 'AbortError');
+}
+
+async function fetchWithTimeout(
+  input: string,
+  opts: { signal?: AbortSignal; timeoutMs: number; signalLabel?: string }
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, opts.timeoutMs);
+  const onAbort = () => controller.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) controller.abort();
+    else opts.signal.addEventListener('abort', onAbort, { once: true });
+  }
+  try {
+    return await fetch(input, {
+      signal: controller.signal,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store'
+    });
+  } catch (e) {
+    if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (timedOut) throw new Error('Przekroczono czas oczekiwania na odpowiedź.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+function shortError(e: unknown): string {
+  if (e instanceof Error) return e.message.slice(0, 160) || e.name;
+  return String(e).slice(0, 160);
+}
+
+async function fetchViaRelays(
+  target: string,
+  validate: (text: string) => boolean,
+  opts: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<{ text: string; relayId: string }> {
+  const attempts: string[] = [];
+  for (const relay of RELAYS) {
+    if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    try {
+      const res = await fetchWithTimeout(relayUrl(relay, target), {
+        signal: opts.signal,
+        timeoutMs: opts.timeoutMs ?? 12000
+      });
+      if (!res.ok) {
+        attempts.push(`${relay.id}: HTTP ${res.status}`);
+        continue;
+      }
+      const text = await res.text();
+      if (!validate(text)) {
+        attempts.push(`${relay.id}: nieoczekiwana odpowiedź`);
+        continue;
+      }
+      return { text, relayId: relay.id };
+    } catch (e) {
+      if (opts.signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
+      attempts.push(`${relay.id}: ${shortError(e)}`);
+    }
+  }
+  throw new SourceFetchError('otodom', 'Nie udało się pobrać danych przez przekaźnik CORS.', attempts);
+}
+
+export function isValidOlxHtml(text: string): boolean {
+  return text.includes('__PRERENDERED_STATE__');
+}
+
+export function isValidOtodomHtml(text: string): boolean {
+  return text.includes('__NEXT_DATA__');
+}
+
+export interface FetchResult {
+  text: string;
+  relayId: string;
+}
+
+/** Fetch an OLX page: direct browser fetch first, CORS relays only as fallback. */
+export async function fetchOlxHtml(url: string, signal?: AbortSignal, timeoutMs = 14000): Promise<FetchResult> {
+  const attempts: string[] = [];
+  try {
+    const res = await fetchWithTimeout(url, { signal, timeoutMs });
+    if (res.ok) {
+      const text = await res.text();
+      if (isValidOlxHtml(text)) return { text, relayId: 'direct' };
+      attempts.push(`direct: nieoczekiwana odpowiedź (${text.length} B)`);
+    } else {
+      attempts.push(`direct: HTTP ${res.status}`);
+    }
+  } catch (e) {
+    if (signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
+    attempts.push(`direct: ${shortError(e)}`);
+  }
+  // Fallback for networks/browsers where the direct OLX request is blocked.
+  try {
+    const viaRelay = await fetchViaRelays(url, isValidOlxHtml, { signal, timeoutMs });
+    return viaRelay;
+  } catch (e) {
+    if (signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
+    if (e instanceof SourceFetchError) attempts.push(...e.attempts);
+    throw new SourceFetchError('olx', 'OLX nie odpowiedział.', attempts);
+  }
+}
+
+/** Fetch an Otodom page. Otodom lacks CORS headers, so relays are always used. */
+export async function fetchOtodomHtml(url: string, signal?: AbortSignal, timeoutMs = 12000): Promise<FetchResult> {
+  try {
+    const result = await fetchViaRelays(url, isValidOtodomHtml, { signal, timeoutMs });
+    return result;
+  } catch (e) {
+    if (signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
+    if (e instanceof SourceFetchError) throw new SourceFetchError('otodom', 'Otodom nie odpowiedział przez przekaźnik CORS.', e.attempts);
+    throw new SourceFetchError('otodom', 'Otodom nie odpowiedział.', [shortError(e)]);
+  }
+}
+
+/** Human-friendly error description for banners. */
+export function describeSourceError(e: unknown): string {
+  if (e instanceof SourceFetchError) {
+    if (e.attempts.length) return `${e.message} (${e.attempts.slice(0, 2).join('; ')})`;
+    return e.message;
+  }
+  if (e instanceof Error) return e.message;
+  return 'Nieznany błąd sieci.';
+}
+
+export function isAbortError(e: unknown): boolean {
+  return isAbort(e);
+}
+
+/** Run async tasks with limited concurrency; preserves input order. */
+export async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+  signal?: AbortSignal
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const count = Math.max(1, Math.min(limit, items.length || 1));
+  async function run() {
+    while (true) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: count }, () => run()));
+  return results;
+}
