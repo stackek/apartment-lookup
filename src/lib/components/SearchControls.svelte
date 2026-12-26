@@ -308,6 +308,11 @@
   }
 
   @media (max-width: 640px) {
+    .controls {
+      position: static;
+      top: auto;
+    }
+
     .controls__inner {
       padding-top: 10px;
       padding-bottom: 10px;

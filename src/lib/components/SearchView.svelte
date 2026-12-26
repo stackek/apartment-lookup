@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import type { FocusRequest, Listing, SearchFilters, SearchOutcome, SearchProgress } from '../types';
   import { getCity } from '../cities';
-  import { MAX_PAGES, searchFetchKey, searchSourceKey } from '../router';
+  import { MAX_PAGES, searchFetchKey } from '../router';
   import { applyFiltersAndSort, clearFilterOptions } from '../listing-utils';
   import { runSearch } from '../aggregate';
   import { rememberListings } from '../registry';
@@ -29,7 +29,6 @@
 
   let outcome = $state<SearchOutcome | null>(null);
   let loading = $state(false);
-  let loadingMore = $state(false);
   let progress = $state<SearchProgress | null>(null);
   let error = $state<string | null>(null);
   let filterOpen = $state(false);
@@ -38,8 +37,6 @@
   let retryNonce = $state(0);
 
   let lastKey = '';
-  let lastSourceKey = '';
-  let lastPage = 0;
   let lastNonce = -1;
   let lastSnap: SearchFilters | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -86,22 +83,16 @@
     );
   }
 
-  async function attempt(snap: SearchFilters, isLoadMore: boolean): Promise<void> {
+  async function attempt(snap: SearchFilters): Promise<void> {
     abortCtrl?.abort();
     const ctrl = new AbortController();
     abortCtrl = ctrl;
     const seq = ++requestSeq;
 
-    if (isLoadMore && outcome) {
-      loadingMore = true;
-      error = null;
-    } else {
-      loading = true;
-      loadingMore = false;
-      error = null;
-      outcome = null;
-      progress = { stage: 'sources', message: 'Łączymy OLX i Otodom…' };
-    }
+    loading = true;
+    error = null;
+    outcome = null;
+    progress = { stage: 'sources', message: 'Łączymy OLX i Otodom…' };
 
     try {
       const res = await runSearch(snap, {
@@ -114,13 +105,11 @@
       rememberListings(res.candidates);
       outcome = res;
       loading = false;
-      loadingMore = false;
       progress = null;
       error = null;
     } catch (e) {
       if (seq !== requestSeq || ctrl.signal.aborted || isAbortError(e)) return;
       loading = false;
-      loadingMore = false;
       progress = null;
       error = e instanceof Error && e.message ? e.message : 'Nie udało się pobrać ofert. Spróbuj ponownie.';
     }
@@ -133,13 +122,9 @@
     if (key === lastKey && nonce === lastNonce) return;
 
     const snap = snapshot(filters);
-    const srcKey = searchSourceKey(snap);
-    const isLoadMore = lastKey !== '' && srcKey === lastSourceKey && snap.page > lastPage && snap.page === lastPage + 1;
     const prevKey = lastKey;
     const prevSnap = lastSnap;
     lastKey = key;
-    lastSourceKey = srcKey;
-    lastPage = snap.page;
     lastNonce = nonce;
     lastSnap = snapshot(snap);
 
@@ -152,11 +137,11 @@
       debounceTimer = null;
     }
     if (delay === 0) {
-      void attempt(snap, isLoadMore);
+      void attempt(snap);
     } else {
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
-        void attempt(snap, isLoadMore);
+        void attempt(snap);
       }, delay);
     }
   });
@@ -181,15 +166,8 @@
 
   function retry() {
     lastKey = '';
-    lastSourceKey = '';
-    lastPage = 0;
     lastSnap = null;
     retryNonce++;
-  }
-
-  function loadMore() {
-    if (loadingMore || !outcome?.hasMore) return;
-    onFiltersChange({ ...filters, page: Math.min(MAX_PAGES, filters.page + 1) });
   }
 
   function openMap(focusListing?: Listing) {
@@ -265,11 +243,7 @@
                     <li>{outcome.crossListedMerged} {pluralPL(outcome.crossListedMerged, 'duplikat połączony', 'duplikaty połączone', 'duplikatów połączonych')}.</li>
                   {/if}
                 </ul>
-                {#if filters.page >= MAX_PAGES}
-                  <p class="tip-muted">To limit {MAX_PAGES} stron na wyszukiwanie. Zawęź filtry, aby lepiej wykorzystać limit.</p>
-                {:else if !outcome.hasMore}
-                  <p class="tip-muted">To wszystkie strony dostępne dla tych filtrów w obu źródłach.</p>
-                {/if}
+                <p class="tip-muted">Pobrano do {MAX_PAGES} stron wyników z każdego źródła.</p>
               {/if}
             </InfoTip>
           </div>
@@ -464,8 +438,6 @@
               <p>
                 {#if outcome.isDemo}
                   W danych demonstracyjnych nie ma nic dla tych filtrów. Spróbuj ponownie później lub zmień miasto.
-                {:else if filters.page < MAX_PAGES}
-                  Nie znaleźliśmy mieszkań spełniających wszystkie warunki na pobranych stronach. Poluzuj filtry albo wczytaj kolejne strony wyników.
                 {:else}
                   Nie znaleźliśmy mieszkań spełniających wszystkie warunki. Spróbuj poluzować filtry — cena, pokoje lub źródła.
                 {/if}
@@ -476,11 +448,6 @@
                     <Icon name="refresh" size={17} /> Wyczyść filtry
                   </button>
                 {/if}
-                {#if outcome.hasMore}
-                  <button class="btn btn--outline" type="button" onclick={loadMore} disabled={loadingMore}>
-                    <Icon name="plus" size={17} /> Wczytaj kolejne strony
-                  </button>
-                {/if}
               </div>
             </div>
           {:else}
@@ -489,21 +456,6 @@
                 <ListingCard {listing} {city} onOpen={onOpenOffer} onShowMap={openMap} />
               {/each}
             </div>
-
-            {#if outcome.hasMore}
-              <div class="load-more">
-                <button class="btn btn--outline btn--lg" type="button" onclick={loadMore} disabled={loadingMore}>
-                  {#if loadingMore}
-                    <span class="spinner" aria-hidden="true"></span> Wczytujemy kolejne strony…
-                  {:else}
-                    <Icon name="plus" size={18} /> Wczytaj więcej ofert
-                  {/if}
-                </button>
-                <InfoTip label="Co robi wczytanie kolejnych stron" align="end">
-                  <p>Pobierzemy stronę {filters.page + 1} z {MAX_PAGES} z OLX i Otodom, przeliczymy ceny i adresy.</p>
-                </InfoTip>
-              </div>
-            {/if}
           {/if}
         {/if}
     </section>

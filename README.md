@@ -15,7 +15,7 @@ Polish UI. The name means “key”; the tagline is “wynajem bez ściemy” (r
   - Result cards are a 2-column grid on wide screens; each card starts with a full-width **cover photo on top** (16:6.8 desktop, 16:9 mobile) and a photo-count badge. Missing photos show a styled placeholder.
   - OLX/Otodom images come from `ireland.apollo.olxcdn.com`. The CDN accepts an `;s=WxH` suffix, so the app requests small variants for cards (`480×360`), gallery thumbs (`640×480`) and the lightbox (`1600×1200`) instead of full-size uploads (`src/lib/images.ts`).
   - The offer page puts the **gallery at the top**: a 3-photo mosaic (large hero + two side tiles, with a `+N zdjęć` badge) and “Pokaż wszystkie zdjęcia (N)” to expand into a full grid. Up to 12 photos are kept per offer.
-  - Clicking any gallery photo opens an **in-page lightbox dialog** — no new tabs. Walk with the on-image prev/next arrows, keyboard `←` / `→`, or the thumbnail strip. `Esc`, the close button, or a backdrop click closes it. Focus starts on the close button; the dialog is modal and traps focus.
+  - Clicking any gallery photo opens an **in-page lightbox dialog** — no new tabs. Walk with the on-image prev/next arrows, keyboard `←` / `→`, touch swipe on phones, or the thumbnail strip. `Esc`, the close button, or a backdrop click closes it. Focus starts on the close button; the dialog is modal and traps focus.
   - Images use `referrerpolicy="no-referrer"` and lazy loading below the fold.
 - **Addresses & map:**
   - Structured street from Otodom, house number recovered from the description (including inflected Polish street names, e.g. `ul. Łucka` + `ul. Łuckiej 15` → `ul. Łucka 15`), or street/number extracted from title/description. OLX pins are always marked as approximate (the portal only provides an area).
@@ -200,12 +200,14 @@ DESIGN.md                     design system, responsive/focus/reduced-motion/the
 ## Known limits
 
 - Otodom detail pages are fetched through public relays; rate limits or outages degrade gracefully (warning banner, partial data with “brak opisu — cena może być niepełna”, or explicit demo fallback if both sources fail).
-- At most 5 source pages per search are loaded (OLX ≈ 40 ads/page on desktop, ≈ 13 on mobile `m.olx.pl`; Otodom 24/page). “Wczytaj więcej ofert” loads and recalculates the next page.
-- Keyword search (`q`) is passed to OLX; Otodom's embedded search URL has no keyword parameter, so Otodom results are filtered client-side over the fetched pages (load more pages to widen the pool).
+- Up to 5 source pages per search are fetched together at once and all results are shown simultaneously (OLX ≈ 40 ads/page on desktop, ≈ 13 on mobile `m.olx.pl`; Otodom 24/page). There is no “load more” step.
+- Keyword search (`q`) is passed to OLX; Otodom's embedded search URL has no keyword parameter, so Otodom results are filtered client-side over the fetched pages.
 - Apartment-only filtering is heuristic. It removes obvious storage/parking/room/hostel/short-term/worker-housing ads and per-person prices, but it cannot judge every creative description.
 - Custom towns rely on Nominatim geocoding and best-effort portal paths (OLX slug; Otodom region/county/municipality/town path). An unusual town name, village path or geocoder outage may yield fewer results or empty radius filtering with a warning; predefined cities are unaffected.
 - Each listing keeps up to 12 photos. The mosaic preview shows the first 3; the rest are one click away.
 - OLX coordinates are approximate by design of the portal; the UI never presents them as exact. No external geocoder is called for predefined cities, only for user-entered custom towns.
+- On mobile (`≤ 640px`) the search/filter bar scrolls with the page instead of staying pinned to the top.
+- Mobile clients request OLX through `m.olx.pl` directly (with fallback to `www.olx.pl`, then CORS relays) to avoid the CORS-less `www` → `m` redirect on iOS Safari.
 - Phone numbers only revealed behind a portal login/click are not scraped; the app links to the original offer instead.
 - Price extraction is heuristic and may miss unusual wording. The breakdown, variable items and status badge make uncertainty visible; detailed caveats live in the price `(i)` tooltip.
 - `tile.openstreetmap.org` is shared, donated infrastructure. For production traffic, use `VITE_TILE_URL` with a suitable open tile provider or your own cache.

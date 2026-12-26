@@ -80,8 +80,7 @@ async function fetchWithTimeout(
     return await fetch(input, {
       signal: controller.signal,
       credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store'
+      referrerPolicy: 'no-referrer'
     });
   } catch (e) {
     if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -171,19 +170,28 @@ export function isMobileOlxClient(): boolean {
 /** Fetch an OLX page: direct browser fetch first, CORS relays only as fallback. */
 export async function fetchOlxHtml(url: string, signal?: AbortSignal, timeoutMs = 14000): Promise<FetchResult> {
   const attempts: string[] = [];
-  const directUrl = isMobileOlxClient() ? olxMobileUrl(url) ?? url : url;
-  try {
-    const res = await fetchWithTimeout(directUrl, { signal, timeoutMs });
-    if (res.ok) {
-      const text = await res.text();
-      if (isValidOlxHtml(text)) return { text, relayId: 'direct' };
-      attempts.push(`direct: nieoczekiwana odpowiedź (${text.length} B)`);
-    } else {
-      attempts.push(`direct: HTTP ${res.status}`);
+  const mobileUrl = olxMobileUrl(url);
+  const useMobileFirst = isMobileOlxClient() && mobileUrl != null;
+  const primary = useMobileFirst ? mobileUrl! : url;
+  const secondary = mobileUrl && !useMobileFirst ? mobileUrl : url !== primary ? url : null;
+  const targets = [{ url: primary, timeoutMs, label: 'direct' }];
+  if (secondary && secondary !== primary) {
+    targets.push({ url: secondary, timeoutMs: Math.min(timeoutMs, 5000), label: 'direct-alt' });
+  }
+  for (const target of targets) {
+    try {
+      const res = await fetchWithTimeout(target.url, { signal, timeoutMs: target.timeoutMs });
+      if (res.ok) {
+        const text = await res.text();
+        if (isValidOlxHtml(text)) return { text, relayId: 'direct' };
+        attempts.push(`${target.label}: nieoczekiwana odpowiedź (${text.length} B)`);
+      } else {
+        attempts.push(`${target.label}: HTTP ${res.status}`);
+      }
+    } catch (e) {
+      if (signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
+      attempts.push(`${target.label}: ${shortError(e)}`);
     }
-  } catch (e) {
-    if (signal?.aborted || isAbort(e)) throw new DOMException('Aborted', 'AbortError');
-    attempts.push(`direct: ${shortError(e)}`);
   }
   // Fallback for networks/browsers where the direct OLX request is blocked.
   try {

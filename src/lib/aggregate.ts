@@ -44,18 +44,27 @@ function cacheSet(key: string, value: unknown): void {
 type OlxPageResult = OlxParsedSearch & { relayId: string };
 type OtoPageResult = OtodomParsedSearch & { relayId: string };
 
-async function fetchOlxPages(filters: SearchFilters, pages: number, city: City, signal?: AbortSignal): Promise<OlxPageResult> {
-  const results = await Promise.all(
-    Array.from({ length: pages }, async (_, idx) => {
-      const page = idx + 1;
-      const key = `olx|${buildOlxSearchUrl(filters, page, city)}`;
-      const cached = cacheGet<OlxPageResult>(key);
-      if (cached) return cached;
-      const fresh = await fetchOlxSearchPage(filters, page, signal, city);
-      cacheSet(key, fresh);
-      return fresh;
-    })
+async function fetchOlxPage(
+  filters: SearchFilters,
+  page: number,
+  city: City,
+  signal?: AbortSignal
+): Promise<OlxPageResult> {
+  const key = `olx|${buildOlxSearchUrl(filters, page, city)}`;
+  const cached = cacheGet<OlxPageResult>(key);
+  if (cached) return cached;
+  const fresh = await fetchOlxSearchPage(filters, page, signal, city);
+  cacheSet(key, fresh);
+  return fresh;
+}
+
+async function fetchOlxPages(filters: SearchFilters, city: City, signal?: AbortSignal): Promise<OlxPageResult> {
+  const first = await fetchOlxPage(filters, 1, city, signal);
+  const lastPage = Math.min(MAX_PAGES, Math.max(1, first.totalPages));
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, idx) => fetchOlxPage(filters, idx + 2, city, signal))
   );
+  const results = [first, ...rest];
   const listings: Listing[] = [];
   const seen = new Set<string>();
   let promotedCount = 0;
@@ -71,21 +80,30 @@ async function fetchOlxPages(filters: SearchFilters, pages: number, city: City, 
       listings.push(l);
     }
   }
-  return { listings, promotedCount, totalAvailable, totalPages, pageNumber: pages, relayId: results[0]?.relayId ?? 'direct' };
+  return { listings, promotedCount, totalAvailable, totalPages, pageNumber: results.length, relayId: first.relayId };
 }
 
-async function fetchOtodomPages(filters: SearchFilters, pages: number, city: City, signal?: AbortSignal): Promise<OtoPageResult> {
-  const results = await Promise.all(
-    Array.from({ length: pages }, async (_, idx) => {
-      const page = idx + 1;
-      const key = `otodom|${buildOtodomSearchUrl(filters, page, city)}`;
-      const cached = cacheGet<OtoPageResult>(key);
-      if (cached) return cached;
-      const fresh = await fetchOtodomSearchPage(filters, page, signal, city);
-      cacheSet(key, fresh);
-      return fresh;
-    })
+async function fetchOtodomPage(
+  filters: SearchFilters,
+  page: number,
+  city: City,
+  signal?: AbortSignal
+): Promise<OtoPageResult> {
+  const key = `otodom|${buildOtodomSearchUrl(filters, page, city)}`;
+  const cached = cacheGet<OtoPageResult>(key);
+  if (cached) return cached;
+  const fresh = await fetchOtodomSearchPage(filters, page, signal, city);
+  cacheSet(key, fresh);
+  return fresh;
+}
+
+async function fetchOtodomPages(filters: SearchFilters, city: City, signal?: AbortSignal): Promise<OtoPageResult> {
+  const first = await fetchOtodomPage(filters, 1, city, signal);
+  const lastPage = Math.min(MAX_PAGES, Math.max(1, first.totalPages));
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, idx) => fetchOtodomPage(filters, idx + 2, city, signal))
   );
+  const results = [first, ...rest];
   const items: OtodomSearchItem[] = [];
   const seen = new Set<string>();
   let promotedCount = 0;
@@ -108,9 +126,9 @@ async function fetchOtodomPages(filters: SearchFilters, pages: number, city: Cit
     promotedCount,
     totalAvailable,
     totalPages,
-    pageNumber: pages,
+    pageNumber: results.length,
     itemsPerPage,
-    relayId: results[0]?.relayId ?? 'cors'
+    relayId: first.relayId
   };
 }
 
@@ -126,7 +144,6 @@ interface InternalStatus extends SourceStatus {
  */
 export async function runSearch(filters: SearchFilters, opts: RunSearchOptions = {}): Promise<SearchOutcome> {
   const { signal, onProgress } = opts;
-  const pages = Math.min(MAX_PAGES, Math.max(1, filters.page || 1));
   const sources: SourceId[] = filters.sources.length ? filters.sources : ['olx', 'otodom'];
   const olxEnabled = sources.includes('olx');
   const otodomEnabled = sources.includes('otodom');
@@ -158,7 +175,7 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
   let otoStatus: InternalStatus | null = null;
 
   const olxPromise: Promise<OlxPageResult | null> = olxEnabled
-    ? fetchOlxPages(filters, pages, baseCity, signal)
+    ? fetchOlxPages(filters, baseCity, signal)
         .then((res) => {
           olxStatus = {
             source: 'olx',
@@ -186,7 +203,7 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
     ? (needsGeocode ? cityPromise : Promise.resolve(baseCity))
         .then((cityForOtodom) => {
           if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-          return fetchOtodomPages(filters, pages, cityForOtodom, signal);
+          return fetchOtodomPages(filters, cityForOtodom, signal);
         })
         .then((res) => {
           otoStatus = {
@@ -302,8 +319,8 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
     );
   }
 
-  const totalPages = Math.max(olxRes?.totalPages ?? 1, otoRes?.totalPages ?? 1);
-  const hasMore = pages < MAX_PAGES && totalPages > pages;
+  const hasMore = false;
+  const pagesFetched = Math.max(1, olxRes?.pageNumber ?? 0, otoRes?.pageNumber ?? 0);
 
   const elapsed = Date.now() - start;
   emit({ stage: 'done', message: `Gotowe (${elapsed} ms)`, sources: draft });
@@ -319,6 +336,6 @@ export async function runSearch(filters: SearchFilters, opts: RunSearchOptions =
     isDemo: false,
     hasMore,
     detailsFailed: detailsFailedClamped,
-    pagesFetched: pages
+    pagesFetched
   };
 }

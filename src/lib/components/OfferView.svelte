@@ -116,6 +116,36 @@
     }
   }
 
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchActive = false;
+
+  function handleTouchStart(event: TouchEvent) {
+    if (event.touches.length !== 1) {
+      touchActive = false;
+      return;
+    }
+    const touch = event.touches[0];
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    touchActive = true;
+  }
+
+  function handleTouchEnd(event: TouchEvent) {
+    if (!touchActive) return;
+    touchActive = false;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchStartX;
+    const dy = touch.clientY - touchStartY;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    stepPhoto(dx < 0 ? 1 : -1);
+  }
+
+  function handleTouchCancel() {
+    touchActive = false;
+  }
+
   function handleLightboxBackdrop(event: MouseEvent) {
     if (event.target === lightboxEl) closePhoto();
   }
@@ -544,7 +574,14 @@
               <Icon name="x" size={21} />
             </button>
           </div>
-          <div class="lightbox__stage">
+          <div
+            class="lightbox__stage"
+            role="group"
+            aria-label="Zdjęcie w galerii"
+            ontouchstart={handleTouchStart}
+            ontouchend={handleTouchEnd}
+            ontouchcancel={handleTouchCancel}
+          >
             {#if listing.images.length > 1}
               <button class="lightbox__nav lightbox__nav--prev" type="button" aria-label="Poprzednie zdjęcie" title="Poprzednie (←)" onclick={() => stepPhoto(-1)}>
                 <Icon name="chevron-right" size={26} />
@@ -1066,6 +1103,9 @@
     align-items: center;
     justify-content: center;
     background: #070a07;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .lightbox__img {

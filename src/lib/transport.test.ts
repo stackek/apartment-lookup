@@ -57,4 +57,22 @@ describe('OLX mobile transport', () => {
     await fetchOlxHtml('https://www.olx.pl/nieruchomosci/mieszkania/wynajem/warszawa/');
     expect(fetchMock.mock.calls[0][0]).toBe('https://www.olx.pl/nieruchomosci/mieszkania/wynajem/warszawa/');
   });
+
+  it('falls back to direct m.olx.pl when desktop direct request is blocked', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36',
+      platform: 'Linux x86_64',
+      maxTouchPoints: 0
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => VALID_HTML });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await fetchOlxHtml('https://www.olx.pl/nieruchomosci/mieszkania/wynajem/warszawa/');
+    expect(res.relayId).toBe('direct');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('https://m.olx.pl/nieruchomosci/mieszkania/wynajem/warszawa/');
+  });
 });
