@@ -5,6 +5,7 @@ import { clamp, parseOptionalNumber, parseRadiusKm } from './format';
 export const ALL_SOURCES: SourceId[] = ['olx', 'otodom'];
 export const MAX_PAGES = 5;
 export const MAX_PAGE_SIZE_FILTER = 10;
+export const FAVORITES_HASH = '#/ulubione';
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'price_asc', label: 'Cena łączna: od najniższej' },
@@ -115,7 +116,9 @@ export function buildSearchHash(filters: SearchFilters): string {
 
 export function buildOfferHash(source: SourceId, id: string, canonicalUrl: string, backHash?: string | null): string {
   let hash = `#/oferta/${source}/${encodeURIComponent(id)}?u=${encodeURIComponent(canonicalUrl)}`;
-  if (backHash && backHash.startsWith('#/szukaj')) hash += `&back=${encodeURIComponent(backHash)}`;
+  if (backHash && (backHash.startsWith('#/szukaj') || backHash === FAVORITES_HASH)) {
+    hash += `&back=${encodeURIComponent(backHash)}`;
+  }
   return hash;
 }
 
@@ -132,6 +135,9 @@ export function parseHash(hash: string): Route {
   const query = qIndex >= 0 ? raw.slice(qIndex + 1) : '';
   const params = new URLSearchParams(query);
 
+  if (path === '/ulubione' || path === '/ulubione/') {
+    return { name: 'favorites' };
+  }
   if (path === '/szukaj' || path === '/szukaj/' || path === '') {
     return { name: 'search', filters: parseSearchParams(params), explicit: path.startsWith('/szukaj') };
   }
@@ -160,7 +166,8 @@ export function parseHash(hash: string): Route {
       }
     }
     const backRaw = params.get('back');
-    const back = backRaw && backRaw.startsWith('#/szukaj') ? backRaw : null;
+    const back =
+      backRaw && (backRaw.startsWith('#/szukaj') || backRaw === FAVORITES_HASH) ? backRaw : null;
     return { name: 'offer', source, id, url, back };
   }
   return { name: 'search', filters: defaultFilters(), explicit: false };
@@ -178,6 +185,7 @@ export function searchFetchKey(filters: SearchFilters): string {
     areaMax: filters.areaMax,
     rooms: filters.rooms.slice().sort((a, b) => a - b),
     sources: filters.sources.slice().sort(),
+    radiusKm: filters.city === 'all' ? null : filters.radiusKm,
     page: filters.page
   });
 }
@@ -192,7 +200,8 @@ export function searchSourceKey(filters: SearchFilters): string {
     areaMin: filters.areaMin,
     areaMax: filters.areaMax,
     rooms: filters.rooms.slice().sort((a, b) => a - b),
-    sources: filters.sources.slice().sort()
+    sources: filters.sources.slice().sort(),
+    radiusKm: filters.city === 'all' ? null : filters.radiusKm
   });
 }
 

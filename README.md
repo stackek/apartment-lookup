@@ -6,7 +6,7 @@ Polish UI. The name means “key”; the tagline is “wynajem bez ściemy” (r
 
 ## What it does
 
-- **Location tolerance & custom towns:** the city field accepts any Polish city/town — pick a predefined one or type your own. Predefined cities have fixed centres; custom towns are geocoded once through OpenStreetMap Nominatim. The **Lokalizacja** filter section takes a radius in km: only listings with coordinates inside that straight-line circle around the selected location pass, and they must still satisfy every other filter (price, area, rooms, keyword, owner, sources). Listings without coordinates are excluded by the radius filter. The map dialog draws the active circle as a dashed outline.
+- **Location tolerance & custom towns:** the city field accepts any Polish city/town — pick a predefined one or type your own. Predefined cities have fixed centres; custom towns are geocoded once through OpenStreetMap Nominatim. The **Lokalizacja** filter section takes a radius in km: the chosen city is only the centre pin, and the portal search asks for nearby offers (`search[dist]` on OLX, `distanceRadius` on Otodom) so offers from beyond the city boundary appear too. With the maximal/large radius above a portal's supported maximum, the search widens to all of Poland and is filtered locally. Listings with coordinates pass when they are inside the straight-line circle, regardless of their city; listings without coordinates pass only when the offer reveals just the selected city (no street/pin) and that city matches. All other filters still apply. The map dialog draws the active circle as a dashed outline.
 - **Combined search:** fetches OLX and Otodom listing pages in parallel, normalises them into one model, enriches Otodom offers with their detail pages (description, exact address, coordinates, contact, photos), then merges duplicates that are cross-listed on both portals (both original links are kept).
 - **True monthly price:** every card shows the total monthly cost and, directly below it, the components: `najem (cena z ogłoszenia) + czynsz administracyjny + media / internet / parking z opisu`. Otodom's structured “czynsz” (`rent`) and OLX's “Czynsz (dodatkowo)” parameter (`rent`) are added and de-duplicated against the description. “Wszystko w cenie”, “czynsz w cenie najmu”, advances, ranges, per-person amounts, `wg zużycia` items, explicit totals (“Razem 3 700 zł”), junk rent values (`1 zł`) and conflicting description vs. portal data are handled. The full breakdown is on the offer page, with calibration notes and the methodology link inside the price `(i)` tooltip.
 - **Truly sorted, no paid promotion:** the app never uses promoted flags for ordering or labels. Sort keys: true total price ↑/↓, price per m² ↑, distance from city centre (nearest first), district A–Z, area ↓/↑, newest. Promoted ads are counted and reported inside the results `(i)` tooltip as “pominięte w sortowaniu”; they remain in the result pool and are ranked exactly like every other offer.
@@ -24,11 +24,12 @@ Polish UI. The name means “key”; the tagline is “wynajem bez ściemy” (r
   - Offer pages embed a single-pin mini map in the location card (also auto-loaded).
 - **Contacts where possible:** phones (mobile/landline formats, `+48`, separators) and e-mails from the description are extracted, including simple obfuscations like `name (at) domain (dot) pl`. Partially masked phones are flagged, not guessed. Portal-gated contacts show original OLX/Otodom buttons; the explanation lives behind an `(i)` tooltip next to the contact name.
 - **Clean interface, explanations behind `(i)`:** functional controls are always visible; value propositions, result transparency stats, map legend/tile notes, price caveats, address precision explanations, link-cleaning notes, share copy and filter tips live in small `(i)` buttons (`InfoTip.svelte`). They open on hover or keyboard focus, also on tap/click, position themselves inside the viewport (`position: fixed`), and contain clickable links/buttons (e.g. “Jak liczymy cenę?”, “Prywatność mapy”). Explanatory modals (methodology, privacy) remain detailed because the user explicitly opens them.
+- **Ulubione (favourites):** a heart on every result card and offer page saves the offer. Favourites live in long-lived first-party cookies (`klucz_fav_*`, 2 years, one cookie per offer, up to 24 offers) on the device — no account, no server. Each cookie stores a compact snapshot (title, address, monthly total, area, rooms, cover image URL) so `#/ulubione` still renders after reopening the app without refetching listings; opening an offer fetches current details. Cookies are `Path=/`, `SameSite=Lax`, and `Secure` on HTTPS. Removing a heart deletes only that cookie; “Wyczyść dane aplikacji” removes all of them.
 - **Share links:**
-  - Search link (hash route) stores **every** search & sort option (`city` including custom towns, `q`, `sort`, `pmin`, `pmax`, `amin`, `amax`, `rooms`, `radius`, `src`, `own`, `page`). “Udostępnij wyszukiwanie” copies the current URL.
-  - Offer link inside the app: `#/oferta/{olx|otodom}/{id}?u={canonicalOfferUrl}`. It opens the offer detail view; if it is not in memory, the app fetches it directly from the portal. In-app links add `&back=...` so “Wróć do wyników” restores the search; copied share links strip `back`.
+  - Search link (hash route) stores **every** search & sort option (`city` including custom towns, `q`, `sort`, `pmin`, `pmax`, `amin`, `amax`, `rooms`, `radius`, `src`, `own`, `page`). “Udostępnij wyszukiwanie” opens the native OS share sheet on mobile (Web Share API), falling back to copying the URL; desktop copies it.
+  - Offer link inside the app: `#/oferta/{olx|otodom}/{id}?u={canonicalOfferUrl}`. It opens the offer detail view; if it is not in memory, the app fetches it directly from the portal. In-app links add `&back=...` so “Wróć do wyników” / “Wróć do Ulubionych” restores the previous view; copied/share links strip `back`. “Udostępnij ofertę” uses native share on mobile; the separate “Kopiuj” button always copies.
   - Original offer link on OLX/Otodom: canonical `https://www.olx.pl/...` / `https://www.otodom.pl/...` URL with all tracking query parameters removed, opened with `rel="noopener noreferrer"` and `referrerpolicy="no-referrer"`. Cross-listed flats show both original buttons.
-- **No tracking components:** no analytics, ads, cookies, external fonts, CDN scripts, or social widgets. No server. Only `localStorage` for theme, a 3-hour Otodom detail cache and a 30-day geocode cache for custom towns. Privacy dialog explains every external request and lets you clear all app data.
+- **No tracking components:** no analytics, ads, tracking cookies, external fonts, CDN scripts, or social widgets. No server. Uses `localStorage` for theme, a 3-hour Otodom detail cache and a 30-day geocode cache for custom towns, plus first-party cookies only for Ulubione. Privacy dialog explains every external request and lets you clear all app data and favourites.
 - **Light/dark theme:** system preference on first load, explicit toggle persisted locally, no flash of wrong theme. OSM tiles and embedded maps are toned down with a CSS filter in dark mode.
 
 ## No backend — how data gets in
@@ -90,7 +91,7 @@ Hash routing is used so GitHub Pages works without server-side rewrites, includi
 | `pmin`, `pmax` | min/max **true monthly total** in PLN | none |
 | `amin`, `amax` | min/max area in m² | none |
 | `rooms` | comma-separated subset of `1,2,3,4` (`4` means 4+) | any |
-| `radius` | location tolerance in km (0.1–500), circle around the selected city/town centre; combined with all other filters | none |
+| `radius` | location tolerance in km (0.1–500), circle around the selected city/town centre used as a pin; portal search extends beyond the city (or widens to all of Poland above portal limits), combined with all other filters | none |
 | `src` | sources: `olx`, `otodom` (only written when not both) | both |
 | `own` | `1` = private owners only | off |
 | `page` | source page depth, 1–5 (only written when > 1) | 1 |
@@ -104,8 +105,14 @@ Defaults (`city=warszawa`, `sort=price_asc`, both sources, page 1, no optional f
 ```
 
 - `u` must be an `https://www.olx.pl/...` or `https://www.otodom.pl/...` URL; anything else is rejected.
-- `back` is optional, accepted only if it points to `#/szukaj...`, and omitted from copied offer links.
+- `back` is optional, accepted only if it points to `#/szukaj...` or `#/ulubione`, and omitted from copied offer links.
 - The offer view fetches details directly when opened cold. Demo offers resolve by their `demo-...` id.
+
+### Ulubione
+
+`#/ulubione`
+
+Saved offers from the persistent first-party cookies (`klucz_fav_*`). Each card opens `#/oferta/...` with `back=#/ulubione`; the detail page can return straight to Ulubione.
 
 ## How the price is calculated
 
@@ -141,7 +148,11 @@ Implementation: [`src/lib/cost.ts`](src/lib/cost.ts), tests: [`src/lib/cost.test
 - `klucz:otodom-detail:<slug>` + index — parsed Otodom detail data (no HTML), TTL 3 h, pruned to 140 entries.
 - `klucz:city-geocode:<slug>` — geocoded centre and portal paths for custom towns entered outside the predefined list, TTL 30 days.
 
-“Wyczyść dane aplikacji” in the privacy dialog removes every `klucz:*` key (including any legacy keys), clears the in-memory offer registry and returns the theme to the system preference.
+First-party cookies (app origin only, never sent to OLX/Otodom/relays because fetches use `credentials: 'omit'`):
+
+- `klucz_fav_<source>_<id>` — one per favourite offer; compact encoded snapshot, `Max-Age` 2 years, `Path=/`, `SameSite=Lax`, `Secure` on HTTPS. Up to 24 favourites.
+
+“Wyczyść dane aplikacji” in the privacy dialog removes every `klucz:*` localStorage key and every `klucz_fav_*` cookie, clears the in-memory offer registry and returns the theme to the system preference.
 
 External requests are made only to:
 
@@ -150,7 +161,7 @@ External requests are made only to:
 - `tile.openstreetmap.org` when a map is loaded (with `Referer: <site origin>`),
 - `ireland.apollo.olxcdn.com` for listing photos (cards, gallery, lightbox; no referrer).
 
-The document sets `<meta name="referrer" content="no-referrer">`. Fetches use `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`. External anchors and photos add `referrerpolicy="no-referrer"`. Map tile images are the single intentional exception: they set `referrerPolicy = 'origin'` because OSM's tile policy requires a referrer. No cookies are used anywhere.
+The document sets `<meta name="referrer" content="no-referrer">`. Fetches use `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`. External anchors and photos add `referrerpolicy="no-referrer"`. Map tile images are the single intentional exception: they set `referrerPolicy = 'origin'` because OSM's tile policy requires a referrer. The only cookies are first-party `klucz_fav_*` cookies on the app origin for Ulubione; no cookies are sent to external services.
 
 ## Scripts
 
@@ -160,10 +171,10 @@ npm run dev       # Vite dev server on 0.0.0.0:5173
 npm run build     # static output in dist/
 npm run preview   # serve dist/ locally
 npm run check     # svelte-check (TypeScript + Svelte a11y/CSS)
-npm test          # Vitest: cost parser, address, contacts, image variants, routing/dedupe/sorting, demo fallback
+npm test          # Vitest: cost parser, routing, favourites cookies, sharing, transport, etc.
 ```
 
-Current verified state: `npm run check` → 0 errors / 0 warnings; `npm test` → 78 tests passing in 6 files; `npm run build` → ~83 KB gzip initial JS + ~13 KB gzip CSS, Leaflet split into lazy chunks (~43 KB + 6.4 KB gzip).
+Current verified state: `npm run check` → 0 errors / 0 warnings; `npm test` → 108 tests passing in 13 files; `npm run build` → ~89 KB gzip initial JS + ~14 KB gzip CSS, Leaflet split into lazy chunks (~43 KB + 6.4 KB gzip).
 
 ## GitHub Pages deployment
 
@@ -190,9 +201,10 @@ src/
     aggregate.ts              parallel search, enrichment, merging, demo fallback, progress
     listing-utils.ts          filtering, sorting, cross-list dedupe, filter chips
     storage.ts registry.ts demo.ts
-    components/               TopAppBar, SearchControls, FilterDialog, SearchView, ListingCard,
-                              PriceBreakdown, MapDialog, MapPanel, OfferView, PrivacyDialog,
-                              MethodDialog, InfoTip, Toast, Icon
+    favorites.ts share.ts scroll.ts  cookie favourites, Web Share/copy fallback, instant scroll jump
+    components/               TopAppBar, SearchControls, FilterDialog, SearchView, FavoritesView,
+                              ListingCard, PriceBreakdown, MapDialog, MapPanel, OfferView,
+                              PrivacyDialog, MethodDialog, InfoTip, Toast, Icon
 .github/workflows/deploy.yml
 DESIGN.md                     design system, responsive/focus/reduced-motion/theme specification
 ```
@@ -204,10 +216,13 @@ DESIGN.md                     design system, responsive/focus/reduced-motion/the
 - Keyword search (`q`) is passed to OLX; Otodom's embedded search URL has no keyword parameter, so Otodom results are filtered client-side over the fetched pages.
 - Apartment-only filtering is heuristic. It removes obvious storage/parking/room/hostel/short-term/worker-housing ads and per-person prices, but it cannot judge every creative description.
 - Custom towns rely on Nominatim geocoding and best-effort portal paths (OLX slug; Otodom region/county/municipality/town path). An unusual town name, village path or geocoder outage may yield fewer results or empty radius filtering with a warning; predefined cities are unaffected.
+- Radius search uses each portal's supported distance buckets (OLX up to 100 km, Otodom up to 75 km). Larger radii — including the app's 500 km maximum — widen the fetch to all of Poland before applying the exact local circle; with the 5-page cap this is a sample of the country, not every offer within 500 km.
 - Each listing keeps up to 12 photos. The mosaic preview shows the first 3; the rest are one click away.
 - OLX coordinates are approximate by design of the portal; the UI never presents them as exact. No external geocoder is called for predefined cities, only for user-entered custom towns.
 - On mobile (`≤ 640px`) the search/filter bar scrolls with the page instead of staying pinned to the top.
+- Opening an offer/favourites view jumps instantly to the top (temporarily disabling CSS smooth scrolling and browser scroll restoration) so iOS Safari does not land at the bottom after the view swaps.
 - Mobile clients request OLX through `m.olx.pl` directly (with fallback to `www.olx.pl`, then CORS relays) to avoid the CORS-less `www` → `m` redirect on iOS Safari.
 - Phone numbers only revealed behind a portal login/click are not scraped; the app links to the original offer instead.
+- Ulubione are stored only in this browser's cookies (up to 24 offers, 2 years). Clearing site data, private mode expiry or switching devices loses them; cards show the saved snapshot until the offer is reopened.
 - Price extraction is heuristic and may miss unusual wording. The breakdown, variable items and status badge make uncertainty visible; detailed caveats live in the price `(i)` tooltip.
 - `tile.openstreetmap.org` is shared, donated infrastructure. For production traffic, use `VITE_TILE_URL` with a suitable open tile provider or your own cache.

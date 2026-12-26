@@ -184,7 +184,7 @@
           <h3 id="filter-location">Lokalizacja</h3>
           <InfoTip label="O miejscowości i promieniu" size={16}>
             <p>Możesz wpisać dowolną miejscowość w Polsce, nie tylko z listy. Dla miejscowości spoza listy ustalamy położenie przez OpenStreetMap Nominatim i zapamiętujemy je lokalnie na 30 dni.</p>
-            <p>Promień liczymy w linii prostej od centrum wybranej miejscowości. Oferty bez współrzędnych nie spełniają tego filtra.</p>
+            <p>Promień liczymy w linii prostej od centrum wybranej miejscowości. Miasto jest tylko punktem środkowym — pokazujemy też oferty z okolic, jeśli mieszczą się w promieniu. Oferty bez współrzędnych włączamy tylko wtedy, gdy z ogłoszenia wynika wyłącznie wybrane miasto.</p>
           </InfoTip>
         </div>
         <div class="location-grid">
@@ -223,7 +223,7 @@
         {#if isWholeCountry}
           <p class="field__hint location-hint">Promień dotyczy wybranej miejscowości — wybierz miasto, aby go ustawić.</p>
         {:else}
-          <p class="field__hint location-hint">Liczymy w linii prostej od centrum: {targetCity.label}. Oferty bez współrzędnych nie przejdą tego filtra.</p>
+          <p class="field__hint location-hint">Liczymy w linii prostej od centrum: {targetCity.label}. Miasto to tylko punkt środkowy — okoliczne oferty też się liczą. Oferty z samym miastem bez współrzędnych przechodzą, gdy to miasto się zgadza.</p>
         {/if}
       </section>
 

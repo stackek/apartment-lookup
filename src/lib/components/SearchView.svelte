@@ -4,6 +4,7 @@
   import { getCity } from '../cities';
   import { MAX_PAGES, searchFetchKey } from '../router';
   import { applyFiltersAndSort, clearFilterOptions } from '../listing-utils';
+  import { favoriteKey } from '../favorites';
   import { runSearch } from '../aggregate';
   import { rememberListings } from '../registry';
   import { isAbortError, sourceErrorDetails } from '../transport';
@@ -18,14 +19,26 @@
   interface Props {
     filters: SearchFilters;
     active: boolean;
+    favoriteKeys: ReadonlySet<string>;
     onFiltersChange: (next: SearchFilters) => void;
     onOpenOffer: (listing: Listing) => void;
-    onCopySearchLink: (filters: SearchFilters) => void;
+    onToggleFavorite: (listing: Listing) => void;
+    onShareSearchLink: (filters: SearchFilters) => void;
     onOpenMethod: () => void;
     onOpenPrivacy: () => void;
   }
 
-  let { filters, active, onFiltersChange, onOpenOffer, onCopySearchLink, onOpenMethod, onOpenPrivacy }: Props = $props();
+  let {
+    filters,
+    active,
+    favoriteKeys,
+    onFiltersChange,
+    onOpenOffer,
+    onToggleFavorite,
+    onShareSearchLink,
+    onOpenMethod,
+    onOpenPrivacy
+  }: Props = $props();
 
   let outcome = $state<SearchOutcome | null>(null);
   let loading = $state(false);
@@ -226,7 +239,7 @@
               {#if filters.radiusKm != null && city.id !== 'all'}
                 <p class="tip-muted">
                   Promień: do {formatNumber(filters.radiusKm)} km w linii prostej od centrum {city.label}.
-                  {#if city.center}Oferty bez współrzędnych nie przechodzą tego filtra.{/if}
+                  Miasto jest tylko punktem środkowym — oferty z okolic też się liczą. Oferty bez współrzędnych przechodzą, gdy wskazują wyłącznie to miasto.
                 </p>
               {/if}
               {#if outcome.isDemo}
@@ -271,8 +284,8 @@
         <button
           class="btn btn--outline btn--sm share-search"
           type="button"
-          title="Kopiuj link do tego wyszukiwania — zawiera wszystkie filtry i sortowanie"
-          onclick={() => onCopySearchLink(filters)}
+          title="Udostępnij lub skopiuj link do tego wyszukiwania — zawiera wszystkie filtry i sortowanie"
+          onclick={() => onShareSearchLink(filters)}
         >
           <Icon name="share" size={17} />
           <span>Udostępnij wyszukiwanie</span>
@@ -495,7 +508,14 @@
           {:else}
             <div class="cards" aria-live="polite">
               {#each visible as listing (listing.id)}
-                <ListingCard {listing} {city} onOpen={onOpenOffer} onShowMap={openMap} />
+                <ListingCard
+                  {listing}
+                  {city}
+                  favorite={favoriteKeys.has(favoriteKey(listing.source, listing.sourceId))}
+                  onOpen={onOpenOffer}
+                  onToggleFavorite={onToggleFavorite}
+                  onShowMap={openMap}
+                />
               {/each}
             </div>
           {/if}

@@ -11,11 +11,13 @@
   interface Props {
     listing: Listing;
     city?: City;
+    favorite: boolean;
     onOpen: (listing: Listing) => void;
+    onToggleFavorite: (listing: Listing) => void;
     onShowMap?: (listing: Listing) => void;
   }
 
-  let { listing, city, onOpen, onShowMap }: Props = $props();
+  let { listing, city, favorite, onOpen, onToggleFavorite, onShowMap }: Props = $props();
 
   const price = $derived(listing.price);
   const sources = $derived(uniqueOfferSources(listing));
@@ -49,35 +51,47 @@
 </script>
 
 <article class="listing-card card" aria-labelledby={titleId}>
-  <button
-    class="card-media {!showPhoto ? 'card-media--empty' : ''}"
-    type="button"
-    tabindex="-1"
-    aria-hidden="true"
-    onclick={() => onOpen(listing)}
-  >
-    {#if showPhoto}
-      <img
-        class="card-photo"
-        src={coverSrc}
-        alt=""
-        width="960"
-        height="390"
-        loading="lazy"
-        decoding="async"
-        referrerpolicy="no-referrer"
-        onerror={() => (imageFailed = true)}
-      />
-      {#if photoCount > 1}
-        <span class="photo-count"><Icon name="image" size={13} /> {photoCount} zdjęć</span>
+  <div class="card-media-wrap">
+    <button
+      class="card-media {!showPhoto ? 'card-media--empty' : ''}"
+      type="button"
+      tabindex="-1"
+      aria-hidden="true"
+      onclick={() => onOpen(listing)}
+    >
+      {#if showPhoto}
+        <img
+          class="card-photo"
+          src={coverSrc}
+          alt=""
+          width="960"
+          height="390"
+          loading="lazy"
+          decoding="async"
+          referrerpolicy="no-referrer"
+          onerror={() => (imageFailed = true)}
+        />
+        {#if photoCount > 1}
+          <span class="photo-count"><Icon name="image" size={13} /> {photoCount} zdjęć</span>
+        {/if}
+      {:else}
+        <span class="card-photo-placeholder">
+          <Icon name="image" size={25} />
+          <span>{photoCount === 0 ? 'Brak zdjęć' : 'Zdjęcie niedostępne'}</span>
+        </span>
       {/if}
-    {:else}
-      <span class="card-photo-placeholder">
-        <Icon name="image" size={25} />
-        <span>{photoCount === 0 ? 'Brak zdjęć' : 'Zdjęcie niedostępne'}</span>
-      </span>
-    {/if}
-  </button>
+    </button>
+    <button
+      class="card-favorite {favorite ? 'is-favorite' : ''}"
+      type="button"
+      aria-pressed={favorite}
+      aria-label={favorite ? 'Usuń ofertę z Ulubionych' : 'Dodaj ofertę do Ulubionych'}
+      title={favorite ? 'Usuń z Ulubionych' : 'Dodaj do Ulubionych'}
+      onclick={() => onToggleFavorite(listing)}
+    >
+      <Icon name="heart" size={19} />
+    </button>
+  </div>
 
   <div class="card-body">
     <div class="card-top">
@@ -242,6 +256,10 @@
     box-shadow: var(--shadow-2);
   }
 
+  .card-media-wrap {
+    position: relative;
+  }
+
   .card-media {
     position: relative;
     display: block;
@@ -253,6 +271,51 @@
     background: var(--surface-2);
     overflow: hidden;
     cursor: pointer;
+  }
+
+  .card-favorite {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 76%, transparent);
+    background: color-mix(in srgb, var(--surface) 93%, transparent);
+    color: var(--on-surface);
+    box-shadow: var(--shadow-1);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease);
+  }
+
+  .card-favorite:hover {
+    background: var(--surface);
+    border-color: var(--outline);
+    transform: translateY(-1px);
+  }
+
+  .card-favorite.is-favorite {
+    background: var(--primary);
+    border-color: transparent;
+    color: var(--on-primary);
+  }
+
+  .card-favorite.is-favorite :global(.icon) {
+    fill: currentColor;
+  }
+
+  .card-favorite:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
   }
 
   .card-media--empty {

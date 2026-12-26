@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getStorageSummary } from '../storage';
+  import { loadFavorites } from '../favorites';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -15,6 +16,7 @@
   const initialSummary = getStorageSummary();
   let cachedDetails = $state(initialSummary.cachedDetails);
   let cachedTowns = $state(initialSummary.cachedTowns);
+  let favoritesCount = $state(loadFavorites().length);
 
   onMount(() => {
     dialogEl.showModal();
@@ -36,6 +38,7 @@
     onClearData();
     cachedDetails = 0;
     cachedTowns = 0;
+    favoritesCount = 0;
   }
 </script>
 
@@ -60,8 +63,8 @@
     <div class="privacy-highlight">
       <span class="privacy-highlight__icon"><Icon name="shield" size={22} /></span>
       <div>
-        <strong>Zero analityki, reklam i cookies.</strong>
-        <p>Brak zewnętrznych fontów, skryptów śledzących i banerów zgód. Zdjęcia i kafelki mapy ładują się automatycznie z OLX CDN i OpenStreetMap — bez ciasteczek.</p>
+        <strong>Zero analityki, reklam i cookies śledzących.</strong>
+        <p>Brak zewnętrznych fontów, skryptów śledzących i banerów zgód. Zdjęcia, kafelki mapy i Ulubione działają bez wysyłania Twoich danych do nas — Ulubione zapisują funkcjonalne ciasteczka tylko na tej stronie.</p>
       </div>
     </div>
 
@@ -132,13 +135,15 @@
     <section class="privacy-section">
       <h3>Co zostaje na Twoim urządzeniu</h3>
       <p>
-        Wybrany motyw, cache opisów Otodom (ważny 3 godziny) i współrzędne wpisanych miejscowości (ważne 30 dni).
-        Wszystko trzymamy w <code>localStorage</code> i nigdzie nie wysyłamy.
+        Wybrany motyw, cache opisów Otodom (ważny 3 godziny) i współrzędne wpisanych miejscowości (ważne 30 dni)
+        trzymamy w <code>localStorage</code>. Ulubione zapisujemy w trwałych cookies pierwszej strony
+        (<code>klucz_fav_*</code>, do 2 lat, osobne ciasteczko na ofertę). Niczego z tego nie wysyłamy.
       </p>
       <div class="privacy-tags">
         <span class="chip chip--static"><Icon name="sun" size={15} /> Motyw</span>
         <span class="chip chip--static"><Icon name="copy" size={15} /> Cache Otodom: {cachedDetails}</span>
         <span class="chip chip--static"><Icon name="map-pin" size={15} /> Miejscowości: {cachedTowns}</span>
+        <span class="chip chip--static"><Icon name="heart" size={15} /> Ulubione: {favoritesCount}</span>
       </div>
       <div class="privacy-actions">
         <button class="btn btn--danger btn--sm" type="button" onclick={clearData}>
@@ -151,9 +156,10 @@
       <h3>Udostępnianie i linki</h3>
       <p>
         Link do oferty w Kluczu i link do wyszukiwania zawierają tylko to, co potrzebne: identyfikator oferty,
-        miasto, filtry i sortowanie. Nie dodajemy parametrów śledzących. Linki do oryginalnych ogłoszeń czyścimy z
-        <code>utm_*</code> i podobnych parametrów, otwieramy z <code>rel="noopener noreferrer"</code> i bez
-        referrera.
+        miasto, filtry i sortowanie. Nie dodajemy parametrów śledzących. Na telefonie przycisk „Udostępnij”
+        otwiera systemowy arkusz udostępniania (Web Share API), a gdy go brak — kopiuje link. Linki do oryginalnych
+        ogłoszeń czyścimy z <code>utm_*</code> i podobnych parametrów, otwieramy z
+        <code>rel="noopener noreferrer"</code> i bez referrera.
       </p>
     </section>
 
@@ -168,7 +174,7 @@
   </div>
 
   <div class="dialog-foot">
-    <span class="foot-note">Bez konta. Bez ciasteczek. Bez kompromisów.</span>
+    <span class="foot-note">Bez konta. Bez śledzenia. Bez kompromisów.</span>
     <button class="btn btn--filled" type="button" onclick={closeDialog}>Rozumiem</button>
   </div>
 </dialog>

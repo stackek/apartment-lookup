@@ -168,6 +168,7 @@ export interface SearchOutcome {
 
 export type Route =
   | { name: 'search'; filters: SearchFilters; explicit: boolean }
+  | { name: 'favorites' }
   | { name: 'offer'; source: SourceId; id: string; url: string | null; back: string | null };
 
 export interface SearchProgress {

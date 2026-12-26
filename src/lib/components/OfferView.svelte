@@ -5,13 +5,15 @@
   import { addressPrecisionLabel } from '../address';
   import { formatArea, formatDate, formatDistance, formatPLN, formatRooms, toTelHref } from '../format';
   import { distanceFromCenterKm, sourceLabel, uniqueOfferSources } from '../listing-utils';
-  import { buildCleanOfferHash, absoluteUrlForHash } from '../router';
+  import { favoriteKey } from '../favorites';
+  import { FAVORITES_HASH, buildCleanOfferHash, absoluteUrlForHash } from '../router';
   import { fetchOlxDetail } from '../olx';
   import { fetchOtodomOfferByUrl } from '../otodom';
   import { describeSourceError, isAbortError, sourceErrorDetails } from '../transport';
   import { findListing, rememberListing } from '../registry';
   import { getDemoListings } from '../demo';
   import { galleryFull, galleryThumb } from '../images';
+  import { jumpToTop } from '../scroll';
   import PriceBreakdown from './PriceBreakdown.svelte';
   import MapPanel from './MapPanel.svelte';
   import InfoTip from './InfoTip.svelte';
@@ -22,12 +24,24 @@
   interface Props {
     route: OfferRoute;
     initialListing: Listing | null;
+    favoriteKeys: ReadonlySet<string>;
     onBack: () => void;
+    onToggleFavorite: (listing: Listing) => void;
+    onShareOfferLink: (listing: Listing) => void;
     onCopyOfferLink: (listing: Listing) => void;
     onOpenMethod: () => void;
   }
 
-  let { route, initialListing, onBack, onCopyOfferLink, onOpenMethod }: Props = $props();
+  let {
+    route,
+    initialListing,
+    favoriteKeys,
+    onBack,
+    onToggleFavorite,
+    onShareOfferLink,
+    onCopyOfferLink,
+    onOpenMethod
+  }: Props = $props();
 
   let listing = $state<Listing | null>(untrack(() => initialListing));
   let loading = $state(false);
@@ -46,6 +60,8 @@
   const city = $derived(listing ? cityFromName(listing.city) : cityFromName(null));
   const sources = $derived(listing ? uniqueOfferSources(listing) : []);
   const distanceKm = $derived(listing ? distanceFromCenterKm(listing, city) : null);
+  const isFavorite = $derived(listing ? favoriteKeys.has(favoriteKey(listing.source, listing.sourceId)) : false);
+  const backLabel = $derived(route.back === FAVORITES_HASH ? 'Wróć do Ulubionych' : route.back ? 'Wróć do wyników' : 'Szukaj mieszkań');
   const shareUrl = $derived(
     listing ? absoluteUrlForHash(buildCleanOfferHash(listing.source, listing.sourceId, listing.url)) : ''
   );
@@ -209,6 +225,7 @@
   }
 
   onMount(() => {
+    jumpToTop();
     if (!started) {
       started = true;
       void loadOffer();
@@ -241,13 +258,24 @@
   <div class="offer-topbar">
     <button class="btn btn--text btn--sm" type="button" onclick={onBack}>
       <Icon name="arrow-left" size={18} />
-      {route.back ? 'Wróć do wyników' : 'Szukaj mieszkań'}
+      {backLabel}
     </button>
     {#if listing}
-      <button class="btn btn--outline btn--sm" type="button" onclick={() => onCopyOfferLink(listing!)}>
-        <Icon name="share" size={17} />
-        Udostępnij ofertę
-      </button>
+      <div class="offer-topbar__actions">
+        <button
+          class="btn btn--sm {isFavorite ? 'btn--tonal' : 'btn--outline'} fav-offer-btn"
+          type="button"
+          aria-pressed={isFavorite}
+          onclick={() => onToggleFavorite(listing!)}
+        >
+          <Icon name="heart" size={17} />
+          {isFavorite ? 'W Ulubionych' : 'Do Ulubionych'}
+        </button>
+        <button class="btn btn--outline btn--sm" type="button" onclick={() => onShareOfferLink(listing!)}>
+          <Icon name="share" size={17} />
+          Udostępnij ofertę
+        </button>
+      </div>
     {/if}
   </div>
 
@@ -651,6 +679,22 @@
     flex-wrap: wrap;
     gap: 0.75rem;
     margin-bottom: 8px;
+  }
+
+  .offer-topbar__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .fav-offer-btn[aria-pressed='true'] :global(.icon) {
+    fill: currentColor;
+  }
+
+  .fav-offer-btn[aria-pressed='true'] {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
   }
 
   .offer-head {

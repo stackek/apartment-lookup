@@ -106,6 +106,24 @@ describe('search URL state', () => {
     const unknown = parseHash('#/cokolwiek');
     expect(unknown.name).toBe('search');
   });
+
+  it('routes the Ulubione page and rejects foreign back targets', () => {
+    expect(parseHash('#/ulubione')).toEqual({ name: 'favorites' });
+    expect(parseHash('#/ulubione/')).toEqual({ name: 'favorites' });
+
+    const fromFavorites = buildOfferHash('olx', '123', 'https://www.olx.pl/d/oferta/x.html', '#/ulubione');
+    expect(fromFavorites).toContain(`&back=${encodeURIComponent('#/ulubione')}`);
+    const parsed = parseHash(fromFavorites);
+    expect(parsed.name).toBe('offer');
+    if (parsed.name === 'offer') expect(parsed.back).toBe('#/ulubione');
+    expect(buildCleanOfferHash('olx', '123', 'https://www.olx.pl/d/oferta/x.html')).not.toContain('back=');
+
+    const bad = parseHash(
+      `#/oferta/olx/123?u=${encodeURIComponent('https://www.olx.pl/d/oferta/x.html')}&back=${encodeURIComponent('https://evil.example')}`
+    );
+    if (bad.name === 'offer') expect(bad.back).toBeNull();
+    expect(buildOfferHash('olx', '123', 'https://www.olx.pl/d/oferta/x.html', '#/cokolwiek')).not.toContain('back=');
+  });
 });
 
 describe('offer share links', () => {
@@ -142,14 +160,15 @@ describe('offer share links', () => {
 });
 
 describe('fetch keys', () => {
-  it('ignores privateOnly and radius for network fetches', () => {
+  it('ignores privateOnly but changes with radius because portal search scope changes', () => {
     const base = defaultFilters();
     const privateOnly = { ...base, privateOnly: true };
     const radius = { ...base, radiusKm: 15 };
     expect(searchFetchKey(base)).toBe(searchFetchKey(privateOnly));
     expect(searchSourceKey(base)).toBe(searchSourceKey(privateOnly));
-    expect(searchFetchKey(base)).toBe(searchFetchKey(radius));
-    expect(searchSourceKey(base)).toBe(searchSourceKey(radius));
+    expect(searchFetchKey(base)).not.toBe(searchFetchKey(radius));
+    expect(searchSourceKey(base)).not.toBe(searchSourceKey(radius));
+    expect(searchFetchKey({ ...base, city: 'all', radiusKm: 15 })).toBe(searchFetchKey({ ...base, city: 'all', radiusKm: null }));
   });
 
   it('changes with query, sort, filters and page', () => {

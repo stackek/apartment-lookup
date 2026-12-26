@@ -4,13 +4,26 @@
   interface Props {
     homeHref: string;
     isSearch: boolean;
+    isFavorites: boolean;
+    favoritesHref: string;
+    favoritesCount: number;
     theme: 'light' | 'dark';
     onToggleTheme: () => void;
     onOpenMethod: () => void;
     onOpenPrivacy: () => void;
   }
 
-  let { homeHref, isSearch, theme, onToggleTheme, onOpenMethod, onOpenPrivacy }: Props = $props();
+  let {
+    homeHref,
+    isSearch,
+    isFavorites,
+    favoritesHref,
+    favoritesCount,
+    theme,
+    onToggleTheme,
+    onOpenMethod,
+    onOpenPrivacy
+  }: Props = $props();
 </script>
 
 <header class="appbar">
@@ -26,11 +39,30 @@
       <a class="nav__link {isSearch ? 'is-active' : ''}" href={homeHref} aria-current={isSearch ? 'page' : undefined}>
         Szukaj
       </a>
+      <a
+        class="nav__link {isFavorites ? 'is-active' : ''}"
+        href={favoritesHref}
+        aria-current={isFavorites ? 'page' : undefined}
+      >
+        <Icon name="heart" size={16} />
+        Ulubione
+        {#if favoritesCount > 0}<span class="nav__count tabular">{favoritesCount}</span>{/if}
+      </a>
       <button class="nav__link" type="button" onclick={onOpenMethod}>Jak liczymy cenę</button>
       <button class="nav__link" type="button" onclick={onOpenPrivacy}>Prywatność</button>
     </nav>
 
     <div class="actions">
+      <a
+        class="btn btn--icon btn--text nav-mobile fav-mobile {isFavorites ? 'is-active' : ''}"
+        href={favoritesHref}
+        aria-label={`Ulubione${favoritesCount > 0 ? ` (${favoritesCount})` : ''}`}
+        title="Ulubione"
+        aria-current={isFavorites ? 'page' : undefined}
+      >
+        <Icon name="heart" size={21} />
+        {#if favoritesCount > 0}<span class="nav__count nav__count--float tabular">{favoritesCount}</span>{/if}
+      </a>
       <button
         class="btn btn--icon btn--text nav-mobile"
         type="button"
@@ -136,6 +168,7 @@
   .nav__link {
     display: inline-flex;
     align-items: center;
+    gap: 0.32rem;
     min-height: 38px;
     padding: 0 0.85rem;
     border-radius: var(--r-full);
@@ -145,6 +178,40 @@
     transition:
       background-color var(--dur-fast) var(--ease),
       color var(--dur-fast) var(--ease);
+  }
+
+  .nav__count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 5px;
+    border-radius: var(--r-full);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 0.7rem;
+    font-weight: 740;
+    line-height: 1;
+  }
+
+  .fav-mobile {
+    position: relative;
+  }
+
+  .fav-mobile.is-active {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+
+  .nav__count--float {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 0.62rem;
+    box-shadow: 0 0 0 2px var(--surface);
   }
 
   .nav__link:hover {
