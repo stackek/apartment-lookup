@@ -4,7 +4,7 @@ import { canonicalOfferUrl, cleanText, htmlToText, isLikelyApartment, searchable
 import { parsePriceBreakdown } from './cost';
 import { extractAddress } from './address';
 import { extractEmails, extractPhones, hasMaskedPhone } from './contacts';
-import { round2 } from './format';
+import { OTODOM_RADIUS_STEPS, radiusSearchScope, round2 } from './format';
 import { fetchOtodomHtml } from './transport';
 import { getCachedOtodomDetail, setCachedOtodomDetail } from './storage';
 
@@ -49,10 +49,17 @@ const FLOOR_WORDS: Record<string, number> = {
 
 export function buildOtodomSearchUrl(filters: SearchFilters, page = filters.page, cityOverride?: City): string {
   const city = cityOverride ?? getCity(filters.city);
-  const base = `https://www.otodom.pl/pl/wyniki/wynajem/mieszkanie${city.otodomPath ? `/${city.otodomPath}` : ''}`;
+  const radiusScope =
+    city.id === 'all' ? null : radiusSearchScope(filters.radiusKm, OTODOM_RADIUS_STEPS);
+  // The selected city is the centre pin; radius search extends beyond its boundary.
+  const path = radiusScope?.widen ? '' : city.otodomPath;
+  const base = `https://www.otodom.pl/pl/wyniki/wynajem/mieszkanie${path ? `/${path}` : ''}`;
   const params = new URLSearchParams();
   params.set('limit', '24');
   if (page > 1) params.set('page', String(page));
+  if (radiusScope && !radiusScope.widen && city.otodomPath) {
+    params.set('distanceRadius', String(radiusScope.bucket));
+  }
 
   if (filters.priceMin != null && filters.priceMin > 0) {
     params.set('priceMin', String(Math.max(1, Math.floor(filters.priceMin * 0.45))));

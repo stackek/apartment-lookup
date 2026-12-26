@@ -4,7 +4,7 @@ import { canonicalOfferUrl, cleanText, htmlToText, isLikelyApartment, searchable
 import { parsePriceBreakdown } from './cost';
 import { extractAddress } from './address';
 import { extractEmails, extractPhones, hasMaskedPhone } from './contacts';
-import { round2 } from './format';
+import { OLX_RADIUS_STEPS, radiusSearchScope, round2 } from './format';
 import { SourceFetchError, fetchOlxHtml } from './transport';
 import { extractOlxState, olxStateDiagnostics } from './olx-state';
 
@@ -16,9 +16,17 @@ const ROOMS_TO_OLX: Record<number, string> = { 1: 'one', 2: 'two', 3: 'three', 4
 
 export function buildOlxSearchUrl(filters: SearchFilters, page = filters.page, cityOverride?: City): string {
   const city = cityOverride ?? getCity(filters.city);
-  const base = `https://www.olx.pl/nieruchomosci/mieszkania/wynajem/${city.olxPath ? `${city.olxPath}/` : ''}`;
+  const radiusScope =
+    city.id === 'all' ? null : radiusSearchScope(filters.radiusKm, OLX_RADIUS_STEPS);
+  // With a radius the chosen city is only the centre pin. Ask OLX for the surrounding area;
+  // radii beyond OLX's maximum widen the query to all of Poland and are filtered locally.
+  const path = radiusScope?.widen ? '' : city.olxPath;
+  const base = `https://www.olx.pl/nieruchomosci/mieszkania/wynajem/${path ? `${path}/` : ''}`;
   const params = new URLSearchParams();
   if (page > 1) params.set('page', String(page));
+  if (radiusScope && !radiusScope.widen && city.olxPath) {
+    params.set('search[dist]', String(radiusScope.bucket));
+  }
   const q = filters.q.trim();
   if (q) params.set('q', q);
 

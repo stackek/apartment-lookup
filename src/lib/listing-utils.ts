@@ -23,14 +23,24 @@ export function filterListings(listings: Listing[], filters: SearchFilters, city
 
   return listings.filter((l) => {
     if (radiusActive) {
-      // A radius filter defines the tolerance around the selected location: only listings
-      // with coordinates inside the circle qualify (and they must pass every other filter).
-      if (!city.center || l.latitude == null || l.longitude == null) return false;
-      if (haversineKm(city.center.lat, city.center.lon, l.latitude, l.longitude) > radiusKm!) return false;
+      // The selected city is only the centre pin: any listing inside the circle passes,
+      // even if its own city/district is different. Listings without coordinates are kept
+      // only when the offer reveals just the selected city (no street/pin to measure).
+      if (l.latitude != null && l.longitude != null) {
+        if (!city.center || haversineKm(city.center.lat, city.center.lon, l.latitude, l.longitude) > radiusKm!) {
+          return false;
+        }
+      } else {
+        const wanted = norm(city.label);
+        const listingCity = norm(l.city || l.address.city || '');
+        const listingDistrict = norm(l.district ?? l.address.district ?? '');
+        const onlySelectedCity = listingCity === wanted || listingDistrict.includes(wanted);
+        if (l.address.precision !== 'area' || !onlySelectedCity) return false;
+      }
     } else if (filters.city !== 'all') {
       const wanted = norm(city.label);
-      const listingCity = norm(l.city);
-      const listingDistrict = norm(l.district ?? '');
+      const listingCity = norm(l.city || l.address.city || '');
+      const listingDistrict = norm(l.district ?? l.address.district ?? '');
       if (listingCity !== wanted && !listingDistrict.includes(wanted)) return false;
     }
     if (!l.offers.some((o) => selectedSources.includes(o.source))) return false;

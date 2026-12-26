@@ -107,6 +107,22 @@ export function parseOptionalNumber(input: string | number | null | undefined): 
 }
 
 export const MAX_RADIUS_KM = 500;
+export const OLX_RADIUS_STEPS = [2, 5, 10, 15, 20, 30, 50, 75, 100] as const;
+export const OTODOM_RADIUS_STEPS = [5, 10, 15, 25, 50, 75] as const;
+
+/**
+ * Pick the portal's supported radius bucket covering the requested radius.
+ * Above the portal maximum the search must be widened to the whole country and filtered locally.
+ */
+export function radiusSearchScope(
+  radiusKm: number | null | undefined,
+  steps: readonly number[]
+): { bucket: number; widen: boolean } | null {
+  if (radiusKm == null || !Number.isFinite(radiusKm) || radiusKm <= 0 || !steps.length) return null;
+  const max = steps[steps.length - 1];
+  if (radiusKm > max) return { bucket: max, widen: true };
+  return { bucket: steps.find((step) => step >= radiusKm) ?? max, widen: false };
+}
 
 /** Parse a location tolerance radius in km (0.1–500, decimals allowed); empty/invalid -> null */
 export function parseRadiusKm(input: string | number | null | undefined): number | null {

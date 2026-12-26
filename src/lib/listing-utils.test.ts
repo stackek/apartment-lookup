@@ -131,8 +131,81 @@ describe('truly sorting and filtering', () => {
     const resolved: City = { ...getCity(customId), center: { lat: 52.1, lon: 21.0 } };
     const circled = applyFiltersAndSort([near, far], { ...defaultFilters(), city: customId, radiusKm: 5 }, resolved);
     expect(circled.map((l) => l.id)).toEqual(['olx-t-near']);
-    // without a resolved centre the circle cannot vouch for any listing
+    // without a resolved centre the circle cannot vouch for any listing with coordinates
     expect(applyFiltersAndSort([near, far], { ...defaultFilters(), city: customId, radiusKm: 5 })).toEqual([]);
+  });
+
+  it('radius keeps nearby offers beyond the selected city and city-only offers that match it', () => {
+    const otherCityNearby = sample({
+      key: 'other-city',
+      city: 'Pruszków',
+      district: null,
+      latitude: 52.24,
+      longitude: 21.02,
+      address: {
+        street: null,
+        city: 'Pruszków',
+        district: null,
+        region: 'mazowieckie',
+        precision: 'area',
+        source: 'area',
+        display: 'Pruszków'
+      }
+    });
+    const cityOnly = sample({
+      key: 'city-only',
+      city: 'Warszawa',
+      district: null,
+      latitude: null,
+      longitude: null,
+      geoPrecision: null,
+      address: {
+        street: null,
+        city: 'Warszawa',
+        district: null,
+        region: 'mazowieckie',
+        precision: 'area',
+        source: 'area',
+        display: 'Warszawa'
+      }
+    });
+    const cityOnlyOther = sample({
+      key: 'city-only-other',
+      city: 'Kraków',
+      district: null,
+      latitude: null,
+      longitude: null,
+      geoPrecision: null,
+      address: {
+        street: null,
+        city: 'Kraków',
+        district: null,
+        region: 'małopolskie',
+        precision: 'area',
+        source: 'area',
+        display: 'Kraków'
+      }
+    });
+    const streetNoGeo = sample({
+      key: 'street-no-geo',
+      latitude: null,
+      longitude: null,
+      geoPrecision: null,
+      address: {
+        street: 'ul. Testowa',
+        city: 'Warszawa',
+        district: 'Śródmieście',
+        region: 'mazowieckie',
+        precision: 'approx',
+        source: 'description',
+        display: 'ul. Testowa, Śródmieście, Warszawa'
+      }
+    });
+    const result = applyFiltersAndSort(
+      [otherCityNearby, cityOnly, cityOnlyOther, streetNoGeo],
+      { ...defaultFilters(), city: 'warszawa', radiusKm: 5 }
+    );
+    expect(result.map((l) => l.id).sort()).toEqual(['olx-city-only', 'olx-other-city']);
   });
 
   it('builds active filter chips and clears only filter options', () => {
