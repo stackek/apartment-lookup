@@ -34,9 +34,54 @@
   const shownHighlights = $derived(listing.highlights.slice(0, 3));
 
   let imageFailed = $state(false);
+  let photoIndex = $state(0);
   const photoCount = $derived(listing.images.length);
-  const coverSrc = $derived(listing.images[0] ? cardCover(listing.images[0]) : '');
+  const currentPhoto = $derived(listing.images[photoIndex] ?? listing.images[0] ?? '');
+  const coverSrc = $derived(currentPhoto ? cardCover(currentPhoto) : '');
   const showPhoto = $derived(Boolean(coverSrc) && !imageFailed);
+
+  function stepPhoto(delta: number) {
+    if (photoCount < 2) return;
+    photoIndex = (photoIndex + delta + photoCount) % photoCount;
+    imageFailed = false;
+  }
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchActive = false;
+  let lastSwipeAt = 0;
+
+  function handleTouchStart(event: TouchEvent) {
+    if (event.touches.length !== 1) {
+      touchActive = false;
+      return;
+    }
+    const touch = event.touches[0];
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    touchActive = true;
+  }
+
+  function handleTouchEnd(event: TouchEvent) {
+    if (!touchActive) return;
+    touchActive = false;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchStartX;
+    const dy = touch.clientY - touchStartY;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    lastSwipeAt = Date.now();
+    stepPhoto(dx < 0 ? 1 : -1);
+  }
+
+  function handleTouchCancel() {
+    touchActive = false;
+  }
+
+  function handlePhotoClick() {
+    if (Date.now() - lastSwipeAt < 450) return;
+    onOpen(listing);
+  }
 
   function lowerFirst(text: string): string {
     return text.length ? text[0].toLowerCase() + text.slice(1) : text;
@@ -57,7 +102,10 @@
       type="button"
       tabindex="-1"
       aria-hidden="true"
-      onclick={() => onOpen(listing)}
+      onclick={handlePhotoClick}
+      ontouchstart={handleTouchStart}
+      ontouchend={handleTouchEnd}
+      ontouchcancel={handleTouchCancel}
     >
       {#if showPhoto}
         <img
@@ -72,7 +120,10 @@
           onerror={() => (imageFailed = true)}
         />
         {#if photoCount > 1}
-          <span class="photo-count"><Icon name="image" size={13} /> {photoCount} zdjęć</span>
+          <span class="photo-count">
+            <Icon name="image" size={13} />
+            <span class="tabular">{photoIndex + 1} / {photoCount}</span>
+          </span>
         {/if}
       {:else}
         <span class="card-photo-placeholder">
@@ -81,6 +132,26 @@
         </span>
       {/if}
     </button>
+    {#if photoCount > 1}
+      <button
+        class="card-nav card-nav--prev"
+        type="button"
+        aria-label={`Poprzednie zdjęcie (${photoIndex + 1} z ${photoCount})`}
+        title="Poprzednie zdjęcie"
+        onclick={() => stepPhoto(-1)}
+      >
+        <Icon name="chevron-right" size={18} stroke={2.2} />
+      </button>
+      <button
+        class="card-nav card-nav--next"
+        type="button"
+        aria-label={`Następne zdjęcie (${photoIndex + 1} z ${photoCount})`}
+        title="Następne zdjęcie"
+        onclick={() => stepPhoto(1)}
+      >
+        <Icon name="chevron-right" size={18} stroke={2.2} />
+      </button>
+    {/if}
     <button
       class="card-favorite {favorite ? 'is-favorite' : ''}"
       type="button"
@@ -271,6 +342,61 @@
     background: var(--surface-2);
     overflow: hidden;
     cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  .card-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 68%, transparent);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    color: var(--on-surface);
+    box-shadow: var(--shadow-1);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    opacity: 0.9;
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease),
+      opacity var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease);
+  }
+
+  .card-nav:hover {
+    background: var(--surface);
+    border-color: var(--outline);
+    opacity: 1;
+  }
+
+  .card-nav:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+    opacity: 1;
+  }
+
+  .card-nav--prev {
+    left: 10px;
+    transform: translateY(-50%) rotate(180deg);
+  }
+
+  .card-nav--prev:hover {
+    transform: translateY(-50%) rotate(180deg) scale(1.04);
+  }
+
+  .card-nav--next {
+    right: 10px;
+  }
+
+  .card-nav--next:hover {
+    transform: translateY(-50%) scale(1.04);
   }
 
   .card-favorite {
